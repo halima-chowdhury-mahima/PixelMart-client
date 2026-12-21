@@ -29,6 +29,10 @@ const API_URL = (
   process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000"
 ).replace(/\/+$/, "");
 
+
+
+const CURRENT_YEAR = 2026;
+
 interface Product {
   _id: string;
   title: string;
@@ -1039,7 +1043,7 @@ export default function Home() {
         </div>
 
         <div className="mx-auto mt-14 flex max-w-[1440px] flex-col justify-between gap-4 border-t border-[#DCD4C7] pt-6 text-[10px] text-[#898478] sm:flex-row">
-          <p>© {new Date().getFullYear()} PixelMart. All rights reserved.</p>
+          <p>© {CURRENT_YEAR} PixelMart. All rights reserved.</p>
           <p>Thoughtfully made for creators.</p>
         </div>
       </footer>
