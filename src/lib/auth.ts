@@ -29,15 +29,15 @@ export const auth = betterAuth({
   },
 
   user: {
-    additionalFields: {
-      role: {
-        type: ["Buyer", "Seller", "Admin"],
-        required: false,
-        defaultValue: "Buyer",
-        input: false,
-      },
+  additionalFields: {
+    role: {
+      type: "string",
+      required: false,
+      defaultValue: "Buyer",
+      input: false,
     },
   },
+},
 
   session: {
     expiresIn: 60 * 60 * 24 * 7,
