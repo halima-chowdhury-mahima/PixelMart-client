@@ -1,98 +1,230 @@
 
 "use client";
-import ProfileAvatar from "@/app/components/ProfileAvatar";
+
+import { useEffect, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import ProfileAvatar from "@/app/components/ProfileAvatar";
+import { authClient } from "@/lib/auth-client";
 import {
   ArrowDownRight,
   ArrowRight,
   ArrowUpRight,
   BookOpen,
+  CalendarDays,
+  CheckCircle2,
+  Clock,
   Download,
   Heart,
   LayoutDashboard,
+  Loader2,
   LogOut,
   Package,
+  RefreshCw,
   Search,
-  Settings,
   ShoppingBag,
   Sparkles,
   UserRound,
+  AlertCircle,
+  Wallet,
 } from "lucide-react";
 
-const stats = [
-  {
-    label: "Total Purchases",
-    value: "12",
-    change: "+2 this month",
-    icon: ShoppingBag,
-  },
-  {
-    label: "Downloads",
-    value: "28",
-    change: "Across all products",
-    icon: Download,
-  },
-  {
-    label: "Wishlist Items",
-    value: "8",
-    change: "Saved for later",
-    icon: Heart,
-  },
-];
+const API_URL = process.env.NEXT_PUBLIC_API_URL;
 
-const purchases = [
-  {
-    id: "PM-1024",
-    name: "The Minimal Portfolio",
-    category: "Website Template",
-    price: "$29.00",
-    date: "Dec 12, 2026",
-    status: "Completed",
-    image:
-      "https://images.unsplash.com/photo-1460925895917-afdab827c52f?w=300",
-  },
-  {
-    id: "PM-1023",
-    name: "Creative UI Kit",
-    category: "UI Kit",
-    price: "$19.00",
-    date: "Dec 08, 2026",
-    status: "Completed",
-    image:
-      "https://images.unsplash.com/photo-1558655146-d09347e92766?w=300",
-  },
-  {
-    id: "PM-1022",
-    name: "Brand Identity Bundle",
-    category: "Graphics",
-    price: "$24.00",
-    date: "Dec 02, 2026",
-    status: "Completed",
-    image:
-      "https://images.unsplash.com/photo-1634942536790-253e7f2c9e1b?w=300",
-  },
-];
+type OrderItem = {
+  productId: string | {
+    _id?: string;
+    id?: string;
+  };
+  title: string;
+  price: number;
+  quantity: number;
+  sellerId?: string;
+};
 
-const recommendations = [
-  {
-    id: "1",
-    name: "Modern Business Website",
-    category: "Website Template",
-    price: "$35",
-    image:
-      "https://images.unsplash.com/photo-1487014679447-9f8336841d58?w=400",
-  },
-  {
-    id: "2",
-    name: "Social Media Essentials",
-    category: "Graphics",
-    price: "$18",
-    image:
-      "https://images.unsplash.com/photo-1558655146-9f40138edfeb?w=400",
-  },
-];
+type BuyerOrder = {
+  _id: string;
+  items: OrderItem[];
+  subtotal: number;
+  total: number;
+  paymentStatus: "pending" | "paid" | "failed" | "refunded";
+  status: "pending" | "completed" | "cancelled";
+  paymentMethod?: string;
+  createdAt: string;
+};
+
+type OrdersResponse = {
+  success: boolean;
+  message?: string;
+  data: BuyerOrder[];
+  pagination?: {
+    page: number;
+    limit: number;
+    total: number;
+    totalPages: number;
+  };
+};
+
+const formatCurrency = (amount: number) =>
+  new Intl.NumberFormat("en-US", {
+    style: "currency",
+    currency: "USD",
+  }).format(amount);
+
+const formatDate = (date: string) => {
+  const parsedDate = new Date(date);
+
+  if (Number.isNaN(parsedDate.getTime())) {
+    return "Date unavailable";
+  }
+
+  return parsedDate.toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  });
+};
+
+const getProductId = (productId: OrderItem["productId"]) => {
+  if (typeof productId === "string") return productId;
+  return productId?._id || productId?.id || "";
+};
 
 export default function BuyerDashboardPage() {
+  const router = useRouter();
+
+  const [orders, setOrders] = useState<BuyerOrder[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [reloadKey, setReloadKey] = useState(0);
+  const [signingOut, setSigningOut] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    const fetchOrders = async () => {
+      try {
+        if (!API_URL) {
+          throw new Error("API URL is not configured.");
+        }
+
+        const tokenResult = await authClient.token();
+        const token = tokenResult.data?.token;
+
+        if (!token) {
+          router.replace("/login");
+          return;
+        }
+
+        if (cancelled) return;
+
+        setLoading(true);
+        setError("");
+
+        const response = await fetch(
+          `${API_URL}/api/orders?page=1&limit=10`,
+          {
+            method: "GET",
+            headers: {
+              Authorization: `Bearer ${token}`,
+              "Content-Type": "application/json",
+            },
+            cache: "no-store",
+          },
+        );
+
+        const result = (await response.json()) as OrdersResponse;
+
+        if (response.status === 401 || response.status === 403) {
+          router.replace("/login");
+          return;
+        }
+
+        if (!response.ok || !result.success) {
+          throw new Error(
+            result.message || "Unable to load your purchase history.",
+          );
+        }
+
+        if (!cancelled) {
+          setOrders(Array.isArray(result.data) ? result.data : []);
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setError(
+            err instanceof Error
+              ? err.message
+              : "Something went wrong while loading your dashboard.",
+          );
+        }
+      } finally {
+        if (!cancelled) {
+          setLoading(false);
+        }
+      }
+    };
+
+    void fetchOrders();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [reloadKey, router]);
+
+  const paidOrders = orders.filter(
+    (order) => order.paymentStatus === "paid",
+  );
+
+  const totalPurchases = paidOrders.length;
+
+  const totalItems = paidOrders.reduce(
+    (total, order) =>
+      total +
+      order.items.reduce(
+        (itemTotal, item) => itemTotal + item.quantity,
+        0,
+      ),
+    0,
+  );
+
+  const totalSpent = paidOrders.reduce(
+    (total, order) => total + order.total,
+    0,
+  );
+
+  const handleSignOut = async () => {
+    try {
+      setSigningOut(true);
+      await authClient.signOut();
+      router.replace("/login");
+      router.refresh();
+    } catch {
+      setSigningOut(false);
+      setError("Unable to sign out. Please try again.");
+    }
+  };
+
+  const stats = [
+    {
+      label: "Completed Purchases",
+      value: totalPurchases.toString(),
+      description: "Successfully paid orders",
+      icon: ShoppingBag,
+    },
+    {
+      label: "Products Purchased",
+      value: totalItems.toString(),
+      description: "Across completed orders",
+      icon: Package,
+    },
+    {
+      label: "Total Spent",
+      value: formatCurrency(totalSpent),
+      description: "From successful payments",
+      icon: Wallet,
+    },
+  ];
+
   return (
     <main className="min-h-screen bg-cream">
       <div className="flex min-h-screen">
@@ -135,11 +267,11 @@ export default function BuyerDashboardPage() {
             </Link>
 
             <Link
-              href="/checkout"
+              href="/cart"
               className="flex items-center gap-3 rounded-xl px-4 py-3 text-sm text-muted transition hover:bg-cream hover:text-charcoal"
             >
               <Package size={18} />
-              Checkout
+              My Cart
             </Link>
           </nav>
 
@@ -148,17 +280,23 @@ export default function BuyerDashboardPage() {
               href="/profile"
               className="flex items-center gap-3 rounded-xl px-3 py-3 text-sm text-muted transition hover:bg-cream hover:text-charcoal"
             >
-              <Settings size={18} />
+              <UserRound size={17} />
               Settings
             </Link>
 
-            <Link
-              href="/login"
-              className="flex items-center gap-3 rounded-xl px-3 py-3 text-sm text-muted transition hover:bg-cream hover:text-charcoal"
+            <button
+              type="button"
+              disabled={signingOut}
+              onClick={handleSignOut}
+              className="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-sm text-muted transition hover:bg-cream hover:text-red-600 disabled:opacity-50"
             >
-              <LogOut size={18} />
-              Sign Out
-            </Link>
+              {signingOut ? (
+                <Loader2 size={17} className="animate-spin" />
+              ) : (
+                <LogOut size={17} />
+              )}
+              {signingOut ? "Signing out..." : "Sign Out"}
+            </button>
           </div>
         </aside>
 
@@ -182,7 +320,10 @@ export default function BuyerDashboardPage() {
                 Explore
               </Link>
 
-              <ProfileAvatar size={40} className="border border-border" />
+              <ProfileAvatar
+                size={40}
+                className="border border-border"
+              />
             </div>
           </header>
 
@@ -202,8 +343,8 @@ export default function BuyerDashboardPage() {
                 </h2>
 
                 <p className="mt-4 max-w-md text-sm leading-7 text-white/65">
-                  Your digital collection is growing. Find your purchases,
-                  download your resources, and discover something new.
+                  Manage your purchases, keep track of your digital
+                  collection, and discover resources for your next project.
                 </p>
 
                 <Link
@@ -220,15 +361,59 @@ export default function BuyerDashboardPage() {
               <div className="pointer-events-none absolute -bottom-28 right-32 h-64 w-64 rounded-full bg-[#A58B65]/20 blur-3xl" />
             </section>
 
+            {/* Error */}
+            {error && (
+              <section className="flex flex-col gap-4 rounded-2xl border border-red-200 bg-red-50 p-5 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex items-start gap-3">
+                  <AlertCircle
+                    size={20}
+                    className="mt-0.5 shrink-0 text-red-600"
+                  />
+                  <div>
+                    <h2 className="text-sm font-semibold text-red-800">
+                      Unable to load dashboard
+                    </h2>
+                    <p className="mt-1 text-xs leading-6 text-red-700">
+                      {error}
+                    </p>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setReloadKey((value) => value + 1)}
+                  className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl border border-red-200 px-4 py-2.5 text-xs font-semibold text-red-700 transition hover:bg-red-100"
+                >
+                  <RefreshCw size={14} />
+                  Try again
+                </button>
+              </section>
+            )}
+
             {/* Stats */}
             <section>
-              <div className="mb-5">
-                <h2 className="font-serif text-xl font-bold text-charcoal">
-                  Your Activity
-                </h2>
-                <p className="mt-1 text-xs text-muted">
-                  A quick look at your marketplace activity.
-                </p>
+              <div className="mb-5 flex items-end justify-between gap-3">
+                <div>
+                  <h2 className="font-serif text-xl font-bold text-charcoal">
+                    Your Activity
+                  </h2>
+                  <p className="mt-1 text-xs text-muted">
+                    Your real marketplace purchase activity.
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setReloadKey((value) => value + 1)}
+                  disabled={loading}
+                  className="inline-flex items-center gap-2 rounded-full border border-border bg-surface px-3 py-2 text-xs font-semibold text-charcoal transition hover:bg-white disabled:opacity-50"
+                >
+                  <RefreshCw
+                    size={13}
+                    className={loading ? "animate-spin" : ""}
+                  />
+                  Refresh
+                </button>
               </div>
 
               <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
@@ -244,15 +429,26 @@ export default function BuyerDashboardPage() {
                         <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-cream text-gold">
                           <Icon size={20} />
                         </div>
-                        <ArrowUpRight size={17} className="text-muted" />
+                        <ArrowUpRight
+                          size={17}
+                          className="text-muted"
+                        />
                       </div>
 
-                      <p className="mt-5 text-xs text-muted">{stat.label}</p>
-                      <p className="mt-1 font-serif text-3xl font-bold text-charcoal">
-                        {stat.value}
+                      <p className="mt-5 text-xs text-muted">
+                        {stat.label}
                       </p>
+
+                      <div className="mt-1 font-serif text-3xl font-bold text-charcoal">
+                        {loading ? (
+                          <span className="inline-block h-9 w-20 animate-pulse rounded-lg bg-cream" />
+                        ) : (
+                          stat.value
+                        )}
+                      </div>
+
                       <p className="mt-2 text-[11px] text-muted">
-                        {stat.change}
+                        {stat.description}
                       </p>
                     </div>
                   );
@@ -260,7 +456,7 @@ export default function BuyerDashboardPage() {
               </div>
             </section>
 
-            {/* Purchases */}
+            {/* Purchase History */}
             <section>
               <div className="mb-5 flex items-end justify-between gap-3">
                 <div>
@@ -268,79 +464,7 @@ export default function BuyerDashboardPage() {
                     Recent Purchases
                   </h2>
                   <p className="mt-1 text-xs text-muted">
-                    Your latest digital purchases.
-                  </p>
-                </div>
-
-                <Link
-                  href="/profile"
-                  className="flex items-center gap-1 text-xs font-semibold text-gold hover:text-charcoal"
-                >
-                  View all
-                  <ArrowRight size={14} />
-                </Link>
-              </div>
-
-              <div className="overflow-hidden rounded-2xl border border-border bg-surface">
-                {purchases.map((purchase, index) => (
-                  <div
-                    key={purchase.id}
-                    className={`flex flex-col gap-4 p-4 sm:flex-row sm:items-center sm:p-5 ${
-                      index !== purchases.length - 1
-                        ? "border-b border-border"
-                        : ""
-                    }`}
-                  >
-                    <img
-                      src={purchase.image}
-                      alt={purchase.name}
-                      className="h-16 w-full rounded-xl object-cover sm:w-20"
-                    />
-
-                    <div className="min-w-0 flex-1">
-                      <h3 className="text-sm font-semibold text-charcoal">
-                        {purchase.name}
-                      </h3>
-                      <p className="mt-1 text-xs text-muted">
-                        {purchase.category} · {purchase.date}
-                      </p>
-                      <p className="mt-1 text-[10px] text-muted">
-                        Order: {purchase.id}
-                      </p>
-                    </div>
-
-                    <div className="flex items-center justify-between gap-4 sm:justify-end">
-                      <div className="text-right">
-                        <p className="text-sm font-bold text-charcoal">
-                          {purchase.price}
-                        </p>
-                        <span className="mt-1 inline-block rounded-full bg-green-50 px-2.5 py-1 text-[10px] font-semibold text-green-700">
-                          {purchase.status}
-                        </span>
-                      </div>
-
-                      <button
-                        type="button"
-                        aria-label={`Download ${purchase.name}`}
-                        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-border text-charcoal transition hover:bg-cream"
-                      >
-                        <Download size={17} />
-                      </button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </section>
-
-            {/* Recommendations */}
-            <section>
-              <div className="mb-5 flex items-end justify-between gap-3">
-                <div>
-                  <h2 className="font-serif text-xl font-bold text-charcoal">
-                    You Might Also Like
-                  </h2>
-                  <p className="mt-1 text-xs text-muted">
-                    Discover more resources for your next project.
+                    Your latest successful and pending orders.
                   </p>
                 </div>
 
@@ -348,70 +472,200 @@ export default function BuyerDashboardPage() {
                   href="/explore"
                   className="flex items-center gap-1 text-xs font-semibold text-gold hover:text-charcoal"
                 >
-                  Explore all
+                  Explore more
                   <ArrowRight size={14} />
                 </Link>
               </div>
 
-              <div className="grid gap-5 sm:grid-cols-2">
-                {recommendations.map((product) => (
-                  <Link
-                    key={product.id}
-                    href={`/products/${product.id}`}
-                    className="group overflow-hidden rounded-2xl border border-border bg-surface transition hover:-translate-y-1 hover:shadow-md"
-                  >
-                    <img
-                      src={product.image}
-                      alt={product.name}
-                      className="h-44 w-full object-cover transition duration-500 group-hover:scale-[1.02]"
-                    />
+              <div className="overflow-hidden rounded-2xl border border-border bg-surface">
+                {loading ? (
+                  <div className="space-y-4 p-5">
+                    {[1, 2, 3].map((item) => (
+                      <div
+                        key={item}
+                        className="flex animate-pulse items-center gap-4"
+                      >
+                        <div className="h-16 w-16 rounded-xl bg-cream" />
+                        <div className="flex-1 space-y-2">
+                          <div className="h-3 w-1/2 rounded bg-cream" />
+                          <div className="h-3 w-1/3 rounded bg-cream" />
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                ) : orders.length === 0 ? (
+                  <div className="px-6 py-16 text-center">
+                    <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-cream text-gold">
+                      <ShoppingBag size={25} />
+                    </div>
 
-                    <div className="flex items-center justify-between p-5">
-                      <div>
-                        <p className="text-[10px] uppercase tracking-wider text-muted">
-                          {product.category}
-                        </p>
-                        <h3 className="mt-1 text-sm font-semibold text-charcoal">
-                          {product.name}
-                        </h3>
+                    <h3 className="mt-5 font-serif text-xl font-bold text-charcoal">
+                      No purchases yet
+                    </h3>
+
+                    <p className="mx-auto mt-2 max-w-sm text-sm leading-6 text-muted">
+                      Your orders will appear here after you purchase
+                      digital products from PixelMart.
+                    </p>
+
+                    <Link
+                      href="/explore"
+                      className="mt-6 inline-flex items-center gap-2 rounded-full bg-charcoal px-5 py-3 text-xs font-semibold text-white transition hover:bg-gold"
+                    >
+                      Explore Products
+                      <ArrowRight size={15} />
+                    </Link>
+                  </div>
+                ) : (
+                  orders.map((order, index) => (
+                    <div
+                      key={order._id}
+                      className={`flex flex-col gap-4 p-4 sm:flex-row sm:items-center sm:p-5 ${
+                        index !== orders.length - 1
+                          ? "border-b border-border"
+                          : ""
+                      }`}
+                    >
+                      <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-cream text-gold">
+                        <Package size={24} />
                       </div>
 
-                      <p className="font-serif text-lg font-bold text-charcoal">
-                        {product.price}
-                      </p>
+                      <div className="min-w-0 flex-1">
+                        <h3 className="text-sm font-semibold text-charcoal">
+                          {order.items.length === 1
+                            ? order.items[0].title
+                            : `${order.items.length} products`}
+                        </h3>
+
+                        <p className="mt-1 text-xs text-muted">
+                          Order #{order._id.slice(-8).toUpperCase()}
+                        </p>
+
+                        <div className="mt-2 flex flex-wrap items-center gap-3 text-[11px] text-muted">
+                          <span className="inline-flex items-center gap-1">
+                            <CalendarDays size={12} />
+                            {formatDate(order.createdAt)}
+                          </span>
+
+                          <span className="inline-flex items-center gap-1">
+                            <ShoppingBag size={12} />
+                            {order.items.reduce(
+                              (total, item) => total + item.quantity,
+                              0,
+                            )}{" "}
+                            items
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center justify-between gap-4 sm:justify-end">
+                        <div className="text-right">
+                          <p className="text-sm font-bold text-charcoal">
+                            {formatCurrency(order.total)}
+                          </p>
+
+                          <span
+                            className={`mt-1 inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[10px] font-semibold ${
+                              order.paymentStatus === "paid"
+                                ? "bg-green-50 text-green-700"
+                                : order.paymentStatus === "pending"
+                                  ? "bg-amber-50 text-amber-700"
+                                  : order.paymentStatus === "refunded"
+                                    ? "bg-gray-100 text-gray-600"
+                                    : "bg-red-50 text-red-700"
+                            }`}
+                          >
+                            {order.paymentStatus === "paid" ? (
+                              <CheckCircle2 size={11} />
+                            ) : (
+                              <Clock size={11} />
+                            )}
+                            {order.paymentStatus}
+                          </span>
+                        </div>
+
+                        {order.paymentStatus === "paid" && (
+                          <span
+                            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-border text-green-700"
+                            title="Payment successful"
+                          >
+                            <CheckCircle2 size={17} />
+                          </span>
+                        )}
+                      </div>
                     </div>
-                  </Link>
-                ))}
+                  ))
+                )}
               </div>
+
+              {!loading && orders.length > 0 && (
+                <p className="mt-3 text-right text-[11px] text-muted">
+                  Showing your latest {orders.length} orders.
+                </p>
+              )}
             </section>
 
-            {/* Bottom CTA */}
-            <section className="flex flex-col gap-4 rounded-2xl border border-border bg-surface p-6 sm:flex-row sm:items-center sm:justify-between">
-              <div className="flex items-start gap-3">
-                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-cream text-gold">
-                  <BookOpen size={20} />
-                </div>
+            {/* Discovery */}
+            <section>
+              <div className="mb-5">
+                <h2 className="font-serif text-xl font-bold text-charcoal">
+                  Discover More
+                </h2>
+                <p className="mt-1 text-xs text-muted">
+                  Explore digital products for your next creative project.
+                </p>
+              </div>
 
-                <div>
-                  <h3 className="text-sm font-semibold text-charcoal">
-                    Have something creative to sell?
+              <div className="grid gap-5 sm:grid-cols-2">
+                <Link
+                  href="/explore"
+                  className="group rounded-2xl border border-border bg-surface p-6 transition hover:-translate-y-1 hover:shadow-md"
+                >
+                  <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-cream text-gold">
+                    <Sparkles size={22} />
+                  </div>
+
+                  <h3 className="mt-5 font-serif text-xl font-bold text-charcoal">
+                    Explore Digital Products
                   </h3>
-                  <p className="mt-1 text-xs leading-6 text-muted">
-                    Start your creator journey and share your work with the
-                    PixelMart community.
-                  </p>
-                </div>
-              </div>
 
-              <Link
-                href="/become-seller"
-                className="inline-flex shrink-0 items-center justify-center gap-2 rounded-full bg-charcoal px-5 py-3 text-xs font-semibold text-white transition hover:bg-gold"
-              >
-                Become a Seller
-                <ArrowDownRight size={15} />
-              </Link>
+                  <p className="mt-2 text-sm leading-6 text-muted">
+                    Browse available templates, graphics, UI kits and other
+                    digital resources.
+                  </p>
+
+                  <span className="mt-5 inline-flex items-center gap-2 text-xs font-semibold text-gold">
+                    Browse marketplace
+                    <ArrowRight size={15} />
+                  </span>
+                </Link>
+
+                <Link
+                  href="/become-seller"
+                  className="group rounded-2xl border border-border bg-surface p-6 transition hover:-translate-y-1 hover:shadow-md"
+                >
+                  <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-cream text-gold">
+                    <BookOpen size={22} />
+                  </div>
+
+                  <h3 className="mt-5 font-serif text-xl font-bold text-charcoal">
+                    Become a Seller
+                  </h3>
+
+                  <p className="mt-2 text-sm leading-6 text-muted">
+                    Share your digital creations and start selling in the
+                    PixelMart marketplace.
+                  </p>
+
+                  <span className="mt-5 inline-flex items-center gap-2 text-xs font-semibold text-gold">
+                    Start selling
+                    <ArrowDownRight size={15} />
+                  </span>
+                </Link>
+              </div>
             </section>
 
+            {/* Footer */}
             <footer className="border-t border-border py-5 text-center text-[11px] text-muted">
               © 2026 PixelMart. All rights reserved.
             </footer>

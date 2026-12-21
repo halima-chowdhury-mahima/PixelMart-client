@@ -1,113 +1,340 @@
 
 "use client";
 
+import { useEffect, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import ProfileAvatar from "@/app/components/ProfileAvatar";
+import { authClient } from "@/lib/auth-client";
 import {
+  AlertCircle,
   ArrowDownRight,
   ArrowRight,
   ArrowUpRight,
   BarChart3,
-  Bell,
+  CalendarDays,
+  CheckCircle2,
   CircleDollarSign,
   Clock,
-  Download,
   Eye,
   LayoutDashboard,
+  Loader2,
   LogOut,
   Package,
   Plus,
-  Settings,
+  RefreshCw,
   ShoppingBag,
   Star,
   Store,
   UserRound,
+  Wallet,
 } from "lucide-react";
 
-const stats = [
-  {
-    label: "Total Revenue",
-    value: "$2,840",
-    change: "+12.5% this month",
-    icon: CircleDollarSign,
-  },
-  {
-    label: "Total Sales",
-    value: "146",
-    change: "+18 this month",
-    icon: ShoppingBag,
-  },
-  {
-    label: "Active Products",
-    value: "12",
-    change: "2 pending approval",
-    icon: Package,
-  },
-  {
-    label: "Store Rating",
-    value: "4.9",
-    change: "Based on 38 reviews",
-    icon: Star,
-  },
-];
+const API_URL = process.env.NEXT_PUBLIC_API_URL;
+const SELLER_SHARE = 0.9;
 
-const products = [
-  {
-    id: "1",
-    name: "Minimal Portfolio Template",
-    category: "Website Template",
-    price: "$29",
-    sales: 64,
-    status: "Approved",
-    image:
-      "https://images.unsplash.com/photo-1460925895917-afdab827c52f?w=300",
-  },
-  {
-    id: "2",
-    name: "Creative UI Design Kit",
-    category: "UI Kit",
-    price: "$19",
-    sales: 42,
-    status: "Approved",
-    image:
-      "https://images.unsplash.com/photo-1558655146-d09347e92766?w=300",
-  },
-  {
-    id: "3",
-    name: "Brand Identity Collection",
-    category: "Graphics",
-    price: "$24",
-    sales: 0,
-    status: "Pending",
-    image:
-      "https://images.unsplash.com/photo-1634942536790-253e7f2c9e1b?w=300",
-  },
-];
+type Product = {
+  _id: string;
+  title: string;
+  slug?: string;
+  category: string;
+  price: number;
+  thumbnail?: string;
+  status: "pending" | "approved" | "rejected";
+  totalSales?: number;
+  averageRating?: number;
+  reviewCount?: number;
+  createdAt?: string;
+};
 
-const orders = [
-  {
-    id: "PM-1024",
-    product: "Minimal Portfolio Template",
-    date: "Dec 15, 2026",
-    amount: "$29.00",
-    status: "Completed",
-  },
-  {
-    id: "PM-1023",
-    product: "Creative UI Design Kit",
-    date: "Dec 14, 2026",
-    amount: "$19.00",
-    status: "Completed",
-  },
-  {
-    id: "PM-1022",
-    product: "Minimal Portfolio Template",
-    date: "Dec 12, 2026",
-    amount: "$29.00",
-    status: "Completed",
-  },
-];
+type SellerOrderItem = {
+  productId: string;
+  title: string;
+  sellerId: string;
+  price: number;
+  quantity: number;
+};
+
+type SellerOrder = {
+  _id: string;
+  items: SellerOrderItem[];
+  subtotal: number;
+  platformFee: number;
+  sellerEarnings: number;
+  total: number;
+  paymentStatus: "pending" | "paid" | "failed" | "refunded";
+  status: "pending" | "completed" | "cancelled";
+  createdAt: string;
+};
+
+type ApiResponse<T> = {
+  success: boolean;
+  message?: string;
+  data: T;
+};
+
+type OrdersResponse = ApiResponse<SellerOrder[]> & {
+  pagination?: {
+    page: number;
+    limit: number;
+    total: number;
+    totalPages: number;
+  };
+};
+
+const formatCurrency = (amount: number) =>
+  new Intl.NumberFormat("en-US", {
+    style: "currency",
+    currency: "USD",
+  }).format(amount);
+
+const formatDate = (value: string) => {
+  const date = new Date(value);
+
+  if (Number.isNaN(date.getTime())) return "Date unavailable";
+
+  return date.toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  });
+};
+
+const getStatusStyle = (status: string) => {
+  switch (status) {
+    case "approved":
+    case "paid":
+    case "completed":
+      return "bg-green-50 text-green-700";
+    case "pending":
+      return "bg-amber-50 text-amber-700";
+    case "rejected":
+    case "failed":
+    case "cancelled":
+      return "bg-red-50 text-red-700";
+    case "refunded":
+      return "bg-gray-100 text-gray-600";
+    default:
+      return "bg-gray-100 text-gray-600";
+  }
+};
 
 export default function SellerDashboardPage() {
+  const router = useRouter();
+
+  const [products, setProducts] = useState<Product[]>([]);
+  const [orders, setOrders] = useState<SellerOrder[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [reloadKey, setReloadKey] = useState(0);
+  const [signingOut, setSigningOut] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    const loadDashboard = async () => {
+      try {
+        if (!API_URL) {
+          throw new Error("API URL is not configured.");
+        }
+
+        const tokenResult = await authClient.token();
+        const token = tokenResult.data?.token;
+
+        if (!token) {
+          router.replace("/login");
+          return;
+        }
+
+        if (cancelled) return;
+
+        setLoading(true);
+        setError("");
+
+        const headers = {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+        };
+
+        const [productsResponse, ordersResponse] = await Promise.all([
+          fetch(`${API_URL}/api/products/seller/mine`, {
+            method: "GET",
+            headers,
+            cache: "no-store",
+          }),
+          fetch(`${API_URL}/api/orders/seller/mine?page=1&limit=10`, {
+            method: "GET",
+            headers,
+            cache: "no-store",
+          }),
+        ]);
+
+        if (
+          productsResponse.status === 401 ||
+          productsResponse.status === 403 ||
+          ordersResponse.status === 401 ||
+          ordersResponse.status === 403
+        ) {
+          if (productsResponse.status === 403 || ordersResponse.status === 403) {
+            throw new Error(
+              "Seller access is required. Please sign in with an approved Seller account.",
+            );
+          }
+
+          router.replace("/login");
+          return;
+        }
+
+        const [productsResult, ordersResult] = await Promise.all([
+          productsResponse.json() as Promise<ApiResponse<Product[]>>,
+          ordersResponse.json() as Promise<OrdersResponse>,
+        ]);
+
+        if (
+          !productsResponse.ok ||
+          !productsResult.success ||
+          !ordersResponse.ok ||
+          !ordersResult.success
+        ) {
+          throw new Error(
+            productsResult.message ||
+              ordersResult.message ||
+              "Unable to load seller dashboard data.",
+          );
+        }
+
+        if (!cancelled) {
+          setProducts(
+            Array.isArray(productsResult.data) ? productsResult.data : [],
+          );
+
+          setOrders(
+            Array.isArray(ordersResult.data) ? ordersResult.data : [],
+          );
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setError(
+            err instanceof Error
+              ? err.message
+              : "Something went wrong while loading your store.",
+          );
+        }
+      } finally {
+        if (!cancelled) {
+          setLoading(false);
+        }
+      }
+    };
+
+    void loadDashboard();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [reloadKey, router]);
+
+  // Product statistics
+  const approvedProducts = products.filter(
+    (product) => product.status === "approved",
+  );
+
+  const pendingProducts = products.filter(
+    (product) => product.status === "pending",
+  );
+
+  // Only paid orders contribute to earnings and sales.
+  // Calculate the seller's share from their own order items.
+  const paidOrders = orders.filter(
+    (order) => order.paymentStatus === "paid",
+  );
+
+  const sellerGrossSales = paidOrders.reduce((total, order) => {
+    const sellerItems = order.items.filter(
+      (item) =>
+        item.sellerId &&
+        products.some((product) => product._id === item.productId),
+    );
+
+    return (
+      total +
+      sellerItems.reduce(
+        (sum, item) => sum + item.price * item.quantity,
+        0,
+      )
+    );
+  }, 0);
+
+  const sellerRevenue = sellerGrossSales * SELLER_SHARE;
+
+  const totalSales = paidOrders.reduce((total, order) => {
+    const sellerItems = order.items.filter((item) =>
+      products.some((product) => product._id === item.productId),
+    );
+
+    return (
+      total +
+      sellerItems.reduce((sum, item) => sum + item.quantity, 0)
+    );
+  }, 0);
+
+  const totalReviews = products.reduce(
+    (total, product) => total + (product.reviewCount || 0),
+    0,
+  );
+
+  const weightedRating = products.reduce(
+    (total, product) =>
+      total +
+      (product.averageRating || 0) * (product.reviewCount || 0),
+    0,
+  );
+
+  const storeRating =
+    totalReviews > 0 ? weightedRating / totalReviews : 0;
+
+  const stats = [
+    {
+      label: "Your Revenue",
+      value: formatCurrency(sellerRevenue),
+      description: "90% share of paid product sales",
+      icon: CircleDollarSign,
+    },
+    {
+      label: "Total Sales",
+      value: totalSales.toString(),
+      description: "Units sold from paid orders",
+      icon: ShoppingBag,
+    },
+    {
+      label: "Active Products",
+      value: approvedProducts.length.toString(),
+      description: `${pendingProducts.length} pending approval`,
+      icon: Package,
+    },
+    {
+      label: "Store Rating",
+      value: totalReviews > 0 ? storeRating.toFixed(1) : "—",
+      description:
+        totalReviews > 0
+          ? `Based on ${totalReviews} product reviews`
+          : "No reviews yet",
+      icon: Star,
+    },
+  ];
+
+  const handleSignOut = async () => {
+    try {
+      setSigningOut(true);
+      await authClient.signOut();
+      router.replace("/login");
+      router.refresh();
+    } catch {
+      setSigningOut(false);
+      setError("Unable to sign out. Please try again.");
+    }
+  };
+
   return (
     <main className="min-h-screen bg-cream">
       <div className="flex min-h-screen">
@@ -124,9 +351,11 @@ export default function SellerDashboardPage() {
             <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-charcoal text-white">
               <Store size={19} />
             </div>
+
             <p className="mt-3 text-sm font-semibold text-charcoal">
-              Creative Studio
+              My Store
             </p>
+
             <p className="mt-1 text-[10px] uppercase tracking-wider text-muted">
               Seller workspace
             </p>
@@ -183,17 +412,23 @@ export default function SellerDashboardPage() {
               href="/profile"
               className="flex items-center gap-3 rounded-xl px-3 py-3 text-sm text-muted transition hover:bg-cream hover:text-charcoal"
             >
-              <Settings size={18} />
+              <UserRound size={17} />
               Settings
             </Link>
 
-            <Link
-              href="/login"
-              className="flex items-center gap-3 rounded-xl px-3 py-3 text-sm text-muted transition hover:bg-cream hover:text-charcoal"
+            <button
+              type="button"
+              disabled={signingOut}
+              onClick={handleSignOut}
+              className="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-sm text-muted transition hover:bg-cream hover:text-red-600 disabled:opacity-50"
             >
-              <LogOut size={18} />
-              Sign Out
-            </Link>
+              {signingOut ? (
+                <Loader2 size={17} className="animate-spin" />
+              ) : (
+                <LogOut size={17} />
+              )}
+              {signingOut ? "Signing out..." : "Sign Out"}
+            </button>
           </div>
         </aside>
 
@@ -211,16 +446,21 @@ export default function SellerDashboardPage() {
             <div className="flex items-center gap-3">
               <button
                 type="button"
-                aria-label="Notifications"
-                className="relative flex h-10 w-10 items-center justify-center rounded-full border border-border text-charcoal transition hover:bg-cream"
+                onClick={() => setReloadKey((value) => value + 1)}
+                disabled={loading}
+                aria-label="Refresh dashboard"
+                className="flex h-10 w-10 items-center justify-center rounded-full border border-border text-charcoal transition hover:bg-cream disabled:opacity-50"
               >
-                <Bell size={17} />
-                <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-gold" />
+                <RefreshCw
+                  size={16}
+                  className={loading ? "animate-spin" : ""}
+                />
               </button>
 
-              <div className="flex h-10 w-10 items-center justify-center rounded-full bg-soft font-serif font-bold text-charcoal">
-                C
-              </div>
+              <ProfileAvatar
+                size={40}
+                className="border border-border"
+              />
             </div>
           </header>
 
@@ -252,6 +492,35 @@ export default function SellerDashboardPage() {
               </Link>
             </section>
 
+            {/* Error */}
+            {error && (
+              <section className="flex flex-col gap-4 rounded-2xl border border-red-200 bg-red-50 p-5 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex items-start gap-3">
+                  <AlertCircle
+                    size={20}
+                    className="mt-0.5 shrink-0 text-red-600"
+                  />
+                  <div>
+                    <h2 className="text-sm font-semibold text-red-800">
+                      Unable to load store data
+                    </h2>
+                    <p className="mt-1 text-xs leading-6 text-red-700">
+                      {error}
+                    </p>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setReloadKey((value) => value + 1)}
+                  className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl border border-red-200 px-4 py-2.5 text-xs font-semibold text-red-700 transition hover:bg-red-100"
+                >
+                  <RefreshCw size={14} />
+                  Try again
+                </button>
+              </section>
+            )}
+
             {/* Stats */}
             <section>
               <div className="mb-5">
@@ -259,7 +528,7 @@ export default function SellerDashboardPage() {
                   Store Performance
                 </h2>
                 <p className="mt-1 text-xs text-muted">
-                  An overview of your store activity.
+                  Your actual product and paid-order activity.
                 </p>
               </div>
 
@@ -279,12 +548,20 @@ export default function SellerDashboardPage() {
                         <ArrowUpRight size={17} className="text-muted" />
                       </div>
 
-                      <p className="mt-5 text-xs text-muted">{stat.label}</p>
-                      <p className="mt-1 font-serif text-3xl font-bold text-charcoal">
-                        {stat.value}
+                      <p className="mt-5 text-xs text-muted">
+                        {stat.label}
                       </p>
+
+                      <div className="mt-1 font-serif text-3xl font-bold text-charcoal">
+                        {loading ? (
+                          <span className="inline-block h-9 w-20 animate-pulse rounded-lg bg-cream" />
+                        ) : (
+                          stat.value
+                        )}
+                      </div>
+
                       <p className="mt-2 text-[11px] text-muted">
-                        {stat.change}
+                        {stat.description}
                       </p>
                     </div>
                   );
@@ -301,41 +578,49 @@ export default function SellerDashboardPage() {
                       Earnings Overview
                     </h2>
                     <p className="mt-1 text-xs text-muted">
-                      Your revenue breakdown.
+                      Calculated from your own paid product items.
                     </p>
                   </div>
 
                   <span className="rounded-full bg-cream px-3 py-1.5 text-[10px] font-semibold text-muted">
-                    This month
+                    All loaded orders
                   </span>
                 </div>
 
                 <div className="mt-7 grid gap-4 sm:grid-cols-2">
                   <div className="rounded-xl bg-cream p-5">
-                    <p className="text-xs text-muted">Gross Sales</p>
+                    <p className="text-xs text-muted">
+                      Your Gross Product Sales
+                    </p>
                     <p className="mt-2 font-serif text-3xl font-bold text-charcoal">
-                      $1,000
+                      {loading ? "—" : formatCurrency(sellerGrossSales)}
                     </p>
                   </div>
 
                   <div className="rounded-xl bg-cream p-5">
-                    <p className="text-xs text-muted">Your Earnings (90%)</p>
+                    <p className="text-xs text-muted">
+                      Your Earnings (90%)
+                    </p>
                     <p className="mt-2 font-serif text-3xl font-bold text-charcoal">
-                      $900
+                      {loading ? "—" : formatCurrency(sellerRevenue)}
                     </p>
                   </div>
                 </div>
 
                 <div className="mt-5 flex items-center justify-between border-t border-border pt-5">
                   <p className="text-xs text-muted">
-                    PixelMart platform commission (10%)
+                    Platform commission (10%)
                   </p>
-                  <p className="text-sm font-semibold text-charcoal">$100</p>
+                  <p className="text-sm font-semibold text-charcoal">
+                    {loading
+                      ? "—"
+                      : formatCurrency(sellerGrossSales * 0.1)}
+                  </p>
                 </div>
 
                 <p className="mt-2 text-[10px] leading-5 text-muted">
-                  Example figures for the dashboard preview. Actual earnings
-                  will be calculated from completed orders.
+                  Only paid orders are included. Pending, failed and refunded
+                  orders are excluded from these figures.
                 </p>
               </div>
 
@@ -352,8 +637,8 @@ export default function SellerDashboardPage() {
                   </h3>
 
                   <p className="mt-3 text-xs leading-6 text-muted">
-                    Every great digital product can become an opportunity to
-                    grow your creative business.
+                    Your seller dashboard updates from your actual store
+                    products and order records.
                   </p>
                 </div>
 
@@ -375,7 +660,7 @@ export default function SellerDashboardPage() {
                     Your Products
                   </h2>
                   <p className="mt-1 text-xs text-muted">
-                    Manage your published and pending products.
+                    Your products and their current approval status.
                   </p>
                 </div>
 
@@ -389,57 +674,99 @@ export default function SellerDashboardPage() {
               </div>
 
               <div className="overflow-hidden rounded-2xl border border-border bg-surface">
-                {products.map((product, index) => (
-                  <div
-                    key={product.id}
-                    className={`flex flex-col gap-4 p-4 sm:flex-row sm:items-center sm:p-5 ${
-                      index !== products.length - 1
-                        ? "border-b border-border"
-                        : ""
-                    }`}
-                  >
-                    <img
-                      src={product.image}
-                      alt={product.name}
-                      className="h-16 w-full rounded-xl object-cover sm:w-20"
+                {loading ? (
+                  <div className="p-8 text-center text-sm text-muted">
+                    <Loader2
+                      size={20}
+                      className="mx-auto mb-3 animate-spin"
                     />
+                    Loading your products...
+                  </div>
+                ) : products.length === 0 ? (
+                  <div className="px-6 py-14 text-center">
+                    <Package
+                      size={30}
+                      className="mx-auto text-gold"
+                    />
+                    <h3 className="mt-4 font-serif text-xl font-bold text-charcoal">
+                      No products yet
+                    </h3>
+                    <p className="mt-2 text-sm text-muted">
+                      Add your first digital product to start building your
+                      store.
+                    </p>
+                    <Link
+                      href="/dashboard/seller/products"
+                      className="mt-5 inline-flex items-center gap-2 rounded-full bg-charcoal px-5 py-3 text-xs font-semibold text-white transition hover:bg-gold"
+                    >
+                      <Plus size={15} />
+                      Add Product
+                    </Link>
+                  </div>
+                ) : (
+                  products.slice(0, 5).map((product, index) => (
+                    <div
+                      key={product._id}
+                      className={`flex flex-col gap-4 p-4 sm:flex-row sm:items-center sm:p-5 ${
+                        index !== Math.min(products.length, 5) - 1
+                          ? "border-b border-border"
+                          : ""
+                      }`}
+                    >
+                      <div className="flex h-16 w-full shrink-0 items-center justify-center overflow-hidden rounded-xl bg-cream text-gold sm:w-20">
+                        {product.thumbnail ? (
+                          <img
+                            src={product.thumbnail}
+                            alt={product.title}
+                            className="h-full w-full object-cover"
+                          />
+                        ) : (
+                          <Package size={24} />
+                        )}
+                      </div>
 
-                    <div className="min-w-0 flex-1">
-                      <h3 className="text-sm font-semibold text-charcoal">
-                        {product.name}
-                      </h3>
-                      <p className="mt-1 text-xs text-muted">
-                        {product.category} · {product.price}
-                      </p>
-                    </div>
-
-                    <div className="flex items-center justify-between gap-4 sm:justify-end">
-                      <div className="text-right">
-                        <p className="text-xs font-semibold text-charcoal">
-                          {product.sales} sales
+                      <div className="min-w-0 flex-1">
+                        <h3 className="text-sm font-semibold text-charcoal">
+                          {product.title}
+                        </h3>
+                        <p className="mt-1 text-xs text-muted">
+                          {product.category} · {formatCurrency(product.price)}
                         </p>
+                        <p className="mt-1 text-[11px] text-muted">
+                          {product.totalSales || 0} recorded sales
+                          {product.reviewCount
+                            ? ` · ${product.reviewCount} reviews`
+                            : ""}
+                        </p>
+                      </div>
+
+                      <div className="flex items-center justify-between gap-4 sm:justify-end">
                         <span
-                          className={`mt-1 inline-block rounded-full px-2.5 py-1 text-[10px] font-semibold ${
-                            product.status === "Approved"
-                              ? "bg-green-50 text-green-700"
-                              : "bg-amber-50 text-amber-700"
-                          }`}
+                          className={`rounded-full px-2.5 py-1 text-[10px] font-semibold ${getStatusStyle(
+                            product.status,
+                          )}`}
                         >
                           {product.status}
                         </span>
-                      </div>
 
-                      <Link
-                        href={`/products/${product.id}`}
-                        aria-label={`View ${product.name}`}
-                        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-border text-charcoal transition hover:bg-cream"
-                      >
-                        <Eye size={17} />
-                      </Link>
+                        <Link
+                          href={`/products/${product._id}`}
+                          aria-label={`View ${product.title}`}
+                          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-border text-charcoal transition hover:bg-cream"
+                        >
+                          <Eye size={17} />
+                        </Link>
+                      </div>
                     </div>
-                  </div>
-                ))}
+                  ))
+                )}
               </div>
+
+              {!loading && products.length > 5 && (
+                <p className="mt-3 text-right text-[11px] text-muted">
+                  Showing 5 of {products.length} products.
+                </p>
+              )}
             </section>
 
             {/* Recent Orders */}
@@ -450,7 +777,7 @@ export default function SellerDashboardPage() {
                     Recent Orders
                   </h2>
                   <p className="mt-1 text-xs text-muted">
-                    Latest purchases from your store.
+                    Latest orders containing your products.
                   </p>
                 </div>
 
@@ -464,44 +791,103 @@ export default function SellerDashboardPage() {
               </div>
 
               <div className="overflow-x-auto rounded-2xl border border-border bg-surface">
-                <table className="w-full min-w-[600px] text-left">
-                  <thead className="border-b border-border bg-cream">
-                    <tr className="text-[10px] uppercase tracking-wider text-muted">
-                      <th className="px-5 py-4 font-semibold">Order ID</th>
-                      <th className="px-5 py-4 font-semibold">Product</th>
-                      <th className="px-5 py-4 font-semibold">Date</th>
-                      <th className="px-5 py-4 font-semibold">Amount</th>
-                      <th className="px-5 py-4 font-semibold">Status</th>
-                    </tr>
-                  </thead>
-
-                  <tbody>
-                    {orders.map((order) => (
-                      <tr
-                        key={order.id}
-                        className="border-b border-border last:border-0"
-                      >
-                        <td className="px-5 py-4 text-xs font-semibold text-charcoal">
-                          {order.id}
-                        </td>
-                        <td className="px-5 py-4 text-xs text-charcoal">
-                          {order.product}
-                        </td>
-                        <td className="px-5 py-4 text-xs text-muted">
-                          {order.date}
-                        </td>
-                        <td className="px-5 py-4 text-xs font-semibold text-charcoal">
-                          {order.amount}
-                        </td>
-                        <td className="px-5 py-4">
-                          <span className="rounded-full bg-green-50 px-2.5 py-1 text-[10px] font-semibold text-green-700">
-                            {order.status}
-                          </span>
-                        </td>
+                {loading ? (
+                  <div className="p-8 text-center text-sm text-muted">
+                    <Loader2
+                      size={20}
+                      className="mx-auto mb-3 animate-spin"
+                    />
+                    Loading your orders...
+                  </div>
+                ) : orders.length === 0 ? (
+                  <div className="px-6 py-14 text-center">
+                    <ShoppingBag
+                      size={30}
+                      className="mx-auto text-gold"
+                    />
+                    <h3 className="mt-4 font-serif text-xl font-bold text-charcoal">
+                      No orders yet
+                    </h3>
+                    <p className="mt-2 text-sm text-muted">
+                      Orders containing your products will appear here.
+                    </p>
+                  </div>
+                ) : (
+                  <table className="w-full min-w-[650px] text-left">
+                    <thead className="border-b border-border bg-cream">
+                      <tr className="text-[10px] uppercase tracking-wider text-muted">
+                        <th className="px-5 py-4 font-semibold">Order ID</th>
+                        <th className="px-5 py-4 font-semibold">Products</th>
+                        <th className="px-5 py-4 font-semibold">Date</th>
+                        <th className="px-5 py-4 font-semibold">Order Total</th>
+                        <th className="px-5 py-4 font-semibold">Payment</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
+                    </thead>
+
+                    <tbody>
+                      {orders.map((order) => {
+                        const sellerItems = order.items.filter((item) =>
+                          products.some(
+                            (product) => product._id === item.productId,
+                          ),
+                        );
+
+                        const sellerOrderTotal = sellerItems.reduce(
+                          (total, item) =>
+                            total + item.price * item.quantity,
+                          0,
+                        );
+
+                        return (
+                          <tr
+                            key={order._id}
+                            className="border-b border-border last:border-0"
+                          >
+                            <td className="px-5 py-4 text-xs font-semibold text-charcoal">
+                              #{order._id.slice(-8).toUpperCase()}
+                            </td>
+
+                            <td className="px-5 py-4 text-xs text-charcoal">
+                              <div className="max-w-[220px]">
+                                {sellerItems
+                                  .map((item) => item.title)
+                                  .join(", ") || "Product order"}
+                              </div>
+                              <p className="mt-1 text-[10px] text-muted">
+                                {sellerItems.reduce(
+                                  (total, item) => total + item.quantity,
+                                  0,
+                                )}{" "}
+                                items
+                              </p>
+                            </td>
+
+                            <td className="px-5 py-4 text-xs text-muted">
+                              <span className="inline-flex items-center gap-1">
+                                <CalendarDays size={12} />
+                                {formatDate(order.createdAt)}
+                              </span>
+                            </td>
+
+                            <td className="px-5 py-4 text-xs font-semibold text-charcoal">
+                              {formatCurrency(sellerOrderTotal)}
+                            </td>
+
+                            <td className="px-5 py-4">
+                              <span
+                                className={`rounded-full px-2.5 py-1 text-[10px] font-semibold ${getStatusStyle(
+                                  order.paymentStatus,
+                                )}`}
+                              >
+                                {order.paymentStatus}
+                              </span>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                )}
               </div>
             </section>
 

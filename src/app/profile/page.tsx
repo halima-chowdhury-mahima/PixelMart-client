@@ -1,7 +1,7 @@
 
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
   ArrowLeft,
@@ -20,39 +20,109 @@ import {
 import { authClient } from "@/lib/auth-client";
 import { toast } from "react-toastify";
 
-const API_URL =
-  process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000";
+const API_URL = process.env.NEXT_PUBLIC_API_URL?.replace(/\/$/, "");
+
+type ProfileData = {
+  location: string;
+  bio: string;
+};
 
 export default function ProfilePage() {
   const { data: session, isPending } = authClient.useSession();
-
   const user = session?.user;
 
-  const [name, setName] = useState("");
+  const [name, setName] = useState<string | null>(null);
   const [location, setLocation] = useState("");
   const [bio, setBio] = useState("");
+
   const [preview, setPreview] = useState<string | null>(null);
   const [selectedImage, setSelectedImage] = useState<File | null>(null);
+
   const [uploading, setUploading] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [initialized, setInitialized] = useState(false);
+  const [profileLoading, setProfileLoading] = useState(true);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  // Use the current authenticated user's name.
-  const currentName = name || user?.name || "";
+  const currentName = name ?? user?.name ?? "";
   const currentImage = preview || user?.image || "";
 
-  if (!isPending && user && !initialized) {
-    setName(user.name || "");
-    setInitialized(true);
-  }
+  // Load saved profile information from MongoDB.
+  useEffect(() => {
+    if (isPending) return;
 
+    if (!user) return;
+
+    let cancelled = false;
+
+    const loadProfile = async () => {
+      try {
+        if (!API_URL) {
+          throw new Error("API URL is not configured.");
+        }
+
+        const tokenResponse = await authClient.token();
+        const token = tokenResponse.data?.token;
+
+        if (!token) {
+          throw new Error("Authentication token not found. Please login again.");
+        }
+
+        const response = await fetch(`${API_URL}/api/profile/me`, {
+          method: "GET",
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+          cache: "no-store",
+        });
+
+        const result = await response.json();
+
+        if (!response.ok || !result.success) {
+          throw new Error(result.message || "Could not load profile.");
+        }
+
+        if (!cancelled) {
+          const profile: ProfileData = result.data;
+
+          setLocation(profile.location || "");
+          setBio(profile.bio || "");
+        }
+      } catch (error) {
+        if (!cancelled) {
+          toast.error(
+            error instanceof Error
+              ? error.message
+              : "Could not load profile information."
+          );
+        }
+      } finally {
+        if (!cancelled) {
+          setProfileLoading(false);
+        }
+      }
+    };
+
+    void loadProfile();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isPending, user?.id]);
+
+  // Validate and preview selected image.
   const handleImageSelect = (file?: File) => {
     if (!file) return;
 
-    if (!file.type.startsWith("image/")) {
-      toast.error("Please select a valid image.");
+    const allowedTypes = [
+      "image/jpeg",
+      "image/png",
+      "image/webp",
+      "image/gif",
+    ];
+
+    if (!allowedTypes.includes(file.type)) {
+      toast.error("Please select a JPG, PNG, WEBP or GIF image.");
       return;
     }
 
@@ -66,12 +136,20 @@ export default function ProfilePage() {
     const reader = new FileReader();
 
     reader.onload = () => {
-      setPreview(reader.result as string);
+      if (typeof reader.result === "string") {
+        setPreview(reader.result);
+      }
+    };
+
+    reader.onerror = () => {
+      toast.error("Could not preview the selected image.");
+      setSelectedImage(null);
     };
 
     reader.readAsDataURL(file);
   };
 
+  // Upload profile picture to ImgBB and save it to Better Auth.
   const handleImageUpload = async () => {
     if (!selectedImage) {
       toast.error("Please select an image first.");
@@ -79,6 +157,10 @@ export default function ProfilePage() {
     }
 
     try {
+      if (!API_URL) {
+        throw new Error("API URL is not configured.");
+      }
+
       setUploading(true);
 
       const tokenResponse = await authClient.token();
@@ -91,16 +173,13 @@ export default function ProfilePage() {
       const formData = new FormData();
       formData.append("image", selectedImage);
 
-      const response = await fetch(
-        `${API_URL}/api/profile/upload-image`,
-        {
-          method: "POST",
-          headers: {
-            Authorization: `Bearer ${token}`,
-          },
-          body: formData,
-        }
-      );
+      const response = await fetch(`${API_URL}/api/profile/upload-image`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+        body: formData,
+      });
 
       const result = await response.json();
 
@@ -108,7 +187,7 @@ export default function ProfilePage() {
         throw new Error(result.message || "Image upload failed.");
       }
 
-      const imageUrl = result.data.thumbnail;
+      const imageUrl = result.data?.thumbnail;
 
       if (!imageUrl) {
         throw new Error("Uploaded image URL was not returned.");
@@ -141,34 +220,82 @@ export default function ProfilePage() {
     }
   };
 
+  // Save name through Better Auth and location/bio through the profile API.
   const handleSave = async () => {
     if (!currentName.trim()) {
       toast.error("Name cannot be empty.");
       return;
     }
 
+    if (location.length > 120) {
+      toast.error("Location cannot exceed 120 characters.");
+      return;
+    }
+
+    if (bio.length > 500) {
+      toast.error("About Me cannot exceed 500 characters.");
+      return;
+    }
+
     try {
+      if (!API_URL) {
+        throw new Error("API URL is not configured.");
+      }
+
       setSaving(true);
 
-      const result = await authClient.updateUser({
+      const tokenResponse = await authClient.token();
+      const token = tokenResponse.data?.token;
+
+      if (!token) {
+        throw new Error("Authentication token not found. Please login again.");
+      }
+
+      // Update name in Better Auth.
+      const authResult = await authClient.updateUser({
         name: currentName.trim(),
       });
 
-      if (result.error) {
-        throw new Error(result.error.message || "Profile update failed.");
+      if (authResult.error) {
+        throw new Error(
+          authResult.error.message || "Could not update your name."
+        );
       }
+
+      // Update location and bio in MongoDB.
+      const response = await fetch(`${API_URL}/api/profile/me`, {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          location: location.trim(),
+          bio: bio.trim(),
+        }),
+      });
+
+      const result = await response.json();
+
+      if (!response.ok || !result.success) {
+        throw new Error(result.message || "Could not save profile details.");
+      }
+
+      setName(currentName.trim());
 
       toast.success("Profile updated successfully!");
     } catch (error) {
       toast.error(
-        error instanceof Error ? error.message : "Could not update profile."
+        error instanceof Error
+          ? error.message
+          : "Could not update profile."
       );
     } finally {
       setSaving(false);
     }
   };
 
-  if (isPending) {
+  if (isPending || (Boolean(user) && profileLoading)) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-[#F7F3EA]">
         <Loader2 className="h-8 w-8 animate-spin text-[#A58B65]" />
@@ -180,12 +307,15 @@ export default function ProfilePage() {
     return (
       <div className="flex min-h-screen flex-col items-center justify-center bg-[#F7F3EA] px-6 text-center">
         <User className="mb-4 h-12 w-12 text-[#A58B65]" />
+
         <h1 className="text-2xl font-semibold text-[#25241F]">
           Login Required
         </h1>
+
         <p className="mt-2 text-sm text-[#777167]">
           Please login to access your profile.
         </p>
+
         <Link
           href="/login"
           className="mt-6 rounded-full bg-[#25241F] px-7 py-3 text-sm font-medium text-white"
@@ -211,9 +341,11 @@ export default function ProfilePage() {
           <p className="text-xs font-semibold uppercase tracking-[0.25em] text-[#A58B65]">
             Account Settings
           </p>
+
           <h1 className="mt-3 font-serif text-4xl text-[#25241F] md:text-5xl">
             My Profile
           </h1>
+
           <p className="mt-3 text-sm text-[#777167]">
             Manage your personal information and account details.
           </p>
@@ -272,7 +404,7 @@ export default function ProfilePage() {
 
               {selectedImage && (
                 <div className="mt-5 w-full space-y-2">
-                  <p className="text-xs text-[#777167]">
+                  <p className="break-all text-xs text-[#777167]">
                     {selectedImage.name}
                   </p>
 
@@ -347,6 +479,7 @@ export default function ProfilePage() {
                 <h2 className="font-serif text-2xl text-[#25241F]">
                   Personal Information
                 </h2>
+
                 <p className="mt-2 text-sm text-[#777167]">
                   Update your profile details.
                 </p>
@@ -357,18 +490,25 @@ export default function ProfilePage() {
 
             <div className="space-y-6">
               <div>
-                <label className="mb-2 block text-sm font-medium text-[#25241F]">
+                <label
+                  htmlFor="profile-name"
+                  className="mb-2 block text-sm font-medium text-[#25241F]"
+                >
                   Full Name
                 </label>
+
                 <div className="relative">
                   <User
                     size={17}
                     className="absolute left-4 top-1/2 -translate-y-1/2 text-[#A58B65]"
                   />
+
                   <input
+                    id="profile-name"
                     type="text"
                     value={currentName}
                     onChange={(event) => setName(event.target.value)}
+                    maxLength={100}
                     placeholder="Enter your full name"
                     className="w-full rounded-xl border border-[#EAE2D4] bg-[#FDFCFA] py-3.5 pl-11 pr-4 text-sm text-[#25241F] outline-none transition focus:border-[#A58B65]"
                   />
@@ -376,67 +516,95 @@ export default function ProfilePage() {
               </div>
 
               <div>
-                <label className="mb-2 block text-sm font-medium text-[#25241F]">
+                <label
+                  htmlFor="profile-email"
+                  className="mb-2 block text-sm font-medium text-[#25241F]"
+                >
                   Email Address
                 </label>
+
                 <div className="relative">
                   <Mail
                     size={17}
                     className="absolute left-4 top-1/2 -translate-y-1/2 text-[#A58B65]"
                   />
+
                   <input
+                    id="profile-email"
                     type="email"
                     value={user.email || ""}
                     readOnly
                     className="w-full cursor-not-allowed rounded-xl border border-[#EAE2D4] bg-[#F7F3EA] py-3.5 pl-11 pr-4 text-sm text-[#777167] outline-none"
                   />
                 </div>
+
                 <p className="mt-2 text-xs text-[#999184]">
                   Email address cannot be changed here.
                 </p>
               </div>
 
               <div>
-                <label className="mb-2 block text-sm font-medium text-[#25241F]">
+                <label
+                  htmlFor="profile-location"
+                  className="mb-2 block text-sm font-medium text-[#25241F]"
+                >
                   Location
                 </label>
+
                 <div className="relative">
                   <MapPin
                     size={17}
                     className="absolute left-4 top-1/2 -translate-y-1/2 text-[#A58B65]"
                   />
+
                   <input
+                    id="profile-location"
                     type="text"
                     value={location}
                     onChange={(event) => setLocation(event.target.value)}
+                    maxLength={120}
                     placeholder="Enter your location"
                     className="w-full rounded-xl border border-[#EAE2D4] bg-[#FDFCFA] py-3.5 pl-11 pr-4 text-sm text-[#25241F] outline-none transition focus:border-[#A58B65]"
                   />
                 </div>
+
+                <p className="mt-1 text-right text-xs text-[#999184]">
+                  {location.length}/120
+                </p>
               </div>
 
               <div>
-                <label className="mb-2 block text-sm font-medium text-[#25241F]">
+                <label
+                  htmlFor="profile-bio"
+                  className="mb-2 block text-sm font-medium text-[#25241F]"
+                >
                   About Me
                 </label>
+
                 <textarea
+                  id="profile-bio"
                   rows={4}
                   value={bio}
                   onChange={(event) => setBio(event.target.value)}
+                  maxLength={500}
                   placeholder="Write something about yourself..."
                   className="w-full resize-none rounded-xl border border-[#EAE2D4] bg-[#FDFCFA] px-4 py-3.5 text-sm text-[#25241F] outline-none transition focus:border-[#A58B65]"
                 />
+
+                <p className="mt-1 text-right text-xs text-[#999184]">
+                  {bio.length}/500
+                </p>
               </div>
 
               <div className="flex flex-wrap items-center justify-between gap-4 border-t border-[#EAE2D4] pt-6">
                 <p className="text-xs text-[#999184]">
-                  Your name and profile picture are saved to your account.
+                  Your profile details are saved to your account.
                 </p>
 
                 <button
                   type="button"
                   onClick={handleSave}
-                  disabled={saving}
+                  disabled={saving || profileLoading}
                   className="flex items-center gap-2 rounded-full bg-[#25241F] px-7 py-3.5 text-sm font-medium text-white transition hover:bg-[#A58B65] disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   {saving ? (
@@ -444,7 +612,9 @@ export default function ProfilePage() {
                   ) : (
                     <Save size={17} />
                   )}
+
                   {saving ? "Saving..." : "Save Changes"}
+
                   {!saving && <Check size={16} />}
                 </button>
               </div>

@@ -37,22 +37,17 @@ export default function CartPage() {
     toast.success(`${title} removed from cart.`);
   };
 
-  const handleCheckout = () => {
-    if (items.length === 0) {
-      toast.warning("Your cart is empty.");
-      return;
-    }
-
-    toast.info("Preparing your secure checkout...");
-  };
-
   return (
     <main className="min-h-screen bg-cream">
       <nav className="border-b border-border bg-surface">
         <div className="mx-auto flex max-w-7xl items-center justify-between px-5 py-5 sm:px-8">
-          <Link href="/" className="font-serif text-2xl font-semibold text-charcoal">
+          <Link
+            href="/"
+            className="font-serif text-2xl font-semibold text-charcoal"
+          >
             PixelMart.
           </Link>
+
           <span className="flex items-center gap-2 text-sm text-muted">
             <ShoppingBag size={17} />
             Your Cart
@@ -73,9 +68,11 @@ export default function CartPage() {
           <p className="text-xs font-semibold tracking-[0.2em] text-gold">
             YOUR SELECTION
           </p>
+
           <h1 className="mt-3 font-serif text-4xl text-charcoal sm:text-5xl">
             Shopping Cart
           </h1>
+
           <p className="mt-3 text-sm text-muted">
             {cartCount} {cartCount === 1 ? "item" : "items"} in your cart
           </p>
@@ -86,12 +83,15 @@ export default function CartPage() {
             <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-soft text-gold">
               <ShoppingBag size={30} />
             </div>
+
             <h2 className="mt-6 font-serif text-2xl text-charcoal">
               Your cart is empty
             </h2>
+
             <p className="mt-3 text-sm text-muted">
               Discover creative digital products and add your favourites.
             </p>
+
             <Link
               href="/explore"
               className="mt-7 inline-flex items-center gap-2 rounded-xl bg-charcoal px-6 py-3 text-sm font-semibold text-white transition hover:bg-gold"
@@ -127,9 +127,11 @@ export default function CartPage() {
 
                   <div className="min-w-0 flex-1">
                     <p className="text-xs text-gold">{item.category}</p>
+
                     <h2 className="mt-2 font-serif text-xl text-charcoal">
                       {item.title}
                     </h2>
+
                     <p className="mt-2 text-sm font-semibold text-charcoal">
                       ${item.price.toFixed(2)}
                     </p>
@@ -222,7 +224,6 @@ export default function CartPage() {
 
               <Link
                 href="/checkout"
-                onClick={handleCheckout}
                 className="mt-7 flex w-full items-center justify-center gap-2 rounded-xl bg-charcoal py-4 text-sm font-semibold text-white transition hover:bg-gold"
               >
                 Proceed to checkout

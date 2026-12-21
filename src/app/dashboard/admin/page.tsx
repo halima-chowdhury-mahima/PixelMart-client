@@ -1,17 +1,19 @@
 
 "use client";
-import ProfileAvatar from "@/app/components/ProfileAvatar";
+
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import ProfileAvatar from "@/app/components/ProfileAvatar";
+import { authClient } from "@/lib/auth-client";
 import {
   ArrowRight,
   ArrowUpRight,
-  Ban,
   Bell,
   CheckCircle2,
   Clock,
-  CreditCard,
   LayoutDashboard,
   LogOut,
+  Mail,
   MessageSquare,
   Package,
   Search,
@@ -20,108 +22,44 @@ import {
   ShoppingBag,
   Store,
   Users,
-  UserRound,
-  XCircle,
+  X,
+  Loader2,
+  RefreshCw,
+  AlertCircle,
 } from "lucide-react";
 
-const stats = [
-  {
-    label: "Total Users",
-    value: "2,480",
-    change: "+12.8% this month",
-    icon: Users,
-  },
-  {
-    label: "Total Products",
-    value: "864",
-    change: "24 awaiting review",
-    icon: Package,
-  },
-  {
-    label: "Total Orders",
-    value: "1,296",
-    change: "+8.4% this month",
-    icon: ShoppingBag,
-  },
-  {
-    label: "Platform Revenue",
-    value: "$4,820",
-    change: "10% platform commission",
-    icon: CreditCard,
-  },
-];
+const API_URL = process.env.NEXT_PUBLIC_API_URL;
 
-const applications = [
-  {
-    id: "SA-1024",
-    name: "Creative Studio",
-    email: "creator@example.com",
-    category: "Graphics & Design",
-    date: "Dec 15, 2026",
-  },
-  {
-    id: "SA-1023",
-    name: "Pixel Craft",
-    email: "pixel@example.com",
-    category: "Website Templates",
-    date: "Dec 14, 2026",
-  },
-  {
-    id: "SA-1022",
-    name: "Design Avenue",
-    email: "design@example.com",
-    category: "UI Kits",
-    date: "Dec 12, 2026",
-  },
-];
+type SupportStatus = "new" | "in_progress" | "resolved";
 
-const pendingProducts = [
-  {
-    id: "PR-205",
-    name: "Modern Dashboard UI Kit",
-    seller: "Creative Studio",
-    category: "UI Kit",
-    price: "$32",
-  },
-  {
-    id: "PR-204",
-    name: "Minimal Brand Identity",
-    seller: "Pixel Craft",
-    category: "Graphics",
-    price: "$25",
-  },
-  {
-    id: "PR-203",
-    name: "Business Website Bundle",
-    seller: "Design Avenue",
-    category: "Website Template",
-    price: "$45",
-  },
-];
+type SupportMessage = {
+  _id: string;
+  name: string;
+  email: string;
+  subject: string;
+  message: string;
+  status: SupportStatus;
+  createdAt: string;
+  updatedAt?: string;
+};
 
-const recentOrders = [
-  {
-    id: "PM-1024",
-    buyer: "Alex Morgan",
-    product: "Portfolio Template",
-    amount: "$29.00",
-    status: "Completed",
-  },
-  {
-    id: "PM-1023",
-    buyer: "Sarah Lee",
-    product: "Creative UI Kit",
-    amount: "$19.00",
-    status: "Completed",
-  },
-  {
-    id: "PM-1022",
-    buyer: "Daniel Smith",
-    product: "Brand Identity Bundle",
-    amount: "$24.00",
-    status: "Pending",
-  },
-];
+type SupportResponse = {
+  success: boolean;
+  message?: string;
+  data: SupportMessage[];
+  pagination: {
+    page: number;
+    limit: number;
+    total: number;
+    totalPages: number;
+  };
+  stats: {
+    total: number;
+    new: number;
+    inProgress: number;
+    resolved: number;
+  };
+};
 
 const managementLinks = [
   {
@@ -158,11 +96,296 @@ const managementLinks = [
     title: "Payment Management",
     description: "Review payment records and platform revenue.",
     href: "/dashboard/admin/payments",
-    icon: CreditCard,
+    icon: ShoppingBag,
   },
 ];
 
+const statusStyles: Record<SupportStatus, string> = {
+  new: "bg-blue-50 text-blue-700",
+  in_progress: "bg-amber-50 text-amber-700",
+  resolved: "bg-green-50 text-green-700",
+};
+
+const statusLabels: Record<SupportStatus, string> = {
+  new: "New",
+  in_progress: "In Progress",
+  resolved: "Resolved",
+};
+
+const formatDate = (date: string) =>
+  new Date(date).toLocaleString("en-US", {
+    dateStyle: "medium",
+    timeStyle: "short",
+  });
+
 export default function AdminDashboardPage() {
+  const [messages, setMessages] = useState<SupportMessage[]>([]);
+  const [stats, setStats] = useState({
+    total: 0,
+    new: 0,
+    inProgress: 0,
+    resolved: 0,
+  });
+
+  const [page, setPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(1);
+  const [searchInput, setSearchInput] = useState("");
+  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState("");
+
+  const [selectedMessage, setSelectedMessage] =
+    useState<SupportMessage | null>(null);
+
+  const [loading, setLoading] = useState(true);
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [updatingId, setUpdatingId] = useState<string | null>(null);
+  const [error, setError] = useState("");
+
+  const getHeaders = useCallback(async () => {
+    const tokenResult = await authClient.token();
+    const token = tokenResult.data?.token;
+
+    if (!token) {
+      throw new Error("Authentication token not found. Please log in again.");
+    }
+
+    return {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${token}`,
+    };
+  }, []);
+
+  const loadMessages = useCallback(async () => {
+    try {
+      setLoading(true);
+      setError("");
+
+      if (!API_URL) {
+        throw new Error("API URL is not configured.");
+      }
+
+      const headers = await getHeaders();
+
+      const params = new URLSearchParams({
+        page: String(page),
+        limit: "10",
+      });
+
+      if (search) params.set("search", search);
+      if (statusFilter) params.set("status", statusFilter);
+
+      const response = await fetch(
+        `${API_URL}/api/admin/support?${params.toString()}`,
+        {
+          method: "GET",
+          headers,
+          cache: "no-store",
+        }
+      );
+
+      const result = (await response.json()) as SupportResponse;
+
+      if (!response.ok || !result.success) {
+        throw new Error(
+          result.message || "Unable to load support messages."
+        );
+      }
+
+      setMessages(result.data || []);
+      setStats(
+        result.stats || {
+          total: 0,
+          new: 0,
+          inProgress: 0,
+          resolved: 0,
+        }
+      );
+      setTotalPages(result.pagination?.totalPages || 1);
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Something went wrong."
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, [getHeaders, page, search, statusFilter]);
+
+  useEffect(() => {
+  let cancelled = false;
+
+  const fetchMessages = async () => {
+    try {
+      if (!API_URL) {
+        throw new Error("API URL is not configured.");
+      }
+
+      const tokenResult = await authClient.token();
+      const token = tokenResult.data?.token;
+
+      if (!token) {
+        throw new Error("Authentication token not found. Please log in again.");
+      }
+
+      const params = new URLSearchParams({
+        page: String(page),
+        limit: "10",
+      });
+
+      if (search) params.set("search", search);
+      if (statusFilter) params.set("status", statusFilter);
+
+      const response = await fetch(
+        `${API_URL}/api/admin/support?${params.toString()}`,
+        {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+          cache: "no-store",
+        }
+      );
+
+      const result = (await response.json()) as SupportResponse;
+
+      if (!response.ok || !result.success) {
+        throw new Error(result.message || "Unable to load support messages.");
+      }
+
+      if (!cancelled) {
+        setMessages(result.data || []);
+        setStats(result.stats || {
+          total: 0,
+          new: 0,
+          inProgress: 0,
+          resolved: 0,
+        });
+        setTotalPages(result.pagination?.totalPages || 1);
+        setError("");
+      }
+    } catch (err) {
+      if (!cancelled) {
+        setError(
+          err instanceof Error ? err.message : "Something went wrong."
+        );
+      }
+    } finally {
+      if (!cancelled) {
+        setLoading(false);
+      }
+    }
+  };
+
+  void fetchMessages();
+
+  return () => {
+    cancelled = true;
+  };
+}, [page, search, statusFilter]);
+
+  const handleSearch = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setPage(1);
+    setSearch(searchInput.trim());
+  };
+
+  const handleOpenMessage = async (id: string) => {
+    try {
+      setDetailLoading(true);
+      setSelectedMessage(null);
+
+      if (!API_URL) {
+        throw new Error("API URL is not configured.");
+      }
+
+      const headers = await getHeaders();
+
+      const response = await fetch(
+        `${API_URL}/api/admin/support/${id}`,
+        {
+          method: "GET",
+          headers,
+          cache: "no-store",
+        }
+      );
+
+      const result = await response.json();
+
+      if (!response.ok || !result.success) {
+        throw new Error(result.message || "Unable to load message.");
+      }
+
+      setSelectedMessage(result.data);
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Unable to load message."
+      );
+    } finally {
+      setDetailLoading(false);
+    }
+  };
+
+  const handleStatusUpdate = async (
+    id: string,
+    status: SupportStatus
+  ) => {
+    try {
+      setUpdatingId(id);
+      setError("");
+
+      if (!API_URL) {
+        throw new Error("API URL is not configured.");
+      }
+
+      const headers = await getHeaders();
+
+      const response = await fetch(
+        `${API_URL}/api/admin/support/${id}/status`,
+        {
+          method: "PATCH",
+          headers,
+          body: JSON.stringify({ status }),
+        }
+      );
+
+      const result = await response.json();
+
+      if (!response.ok || !result.success) {
+        throw new Error(result.message || "Unable to update status.");
+      }
+
+      setSelectedMessage(result.data);
+      await loadMessages();
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Status update failed."
+      );
+    } finally {
+      setUpdatingId(null);
+    }
+  };
+
+  const statCards = [
+    {
+      label: "Total Support Messages",
+      value: stats.total,
+      icon: MessageSquare,
+    },
+    {
+      label: "New Messages",
+      value: stats.new,
+      icon: Mail,
+    },
+    {
+      label: "In Progress",
+      value: stats.inProgress,
+      icon: Clock,
+    },
+    {
+      label: "Resolved",
+      value: stats.resolved,
+      icon: CheckCircle2,
+    },
+  ];
+
   return (
     <main className="min-h-screen bg-cream">
       <div className="flex min-h-screen">
@@ -176,10 +399,10 @@ export default function AdminDashboardPage() {
           </Link>
 
           <div className="mb-8 rounded-2xl bg-charcoal p-4 text-white">
-           <ProfileAvatar
-  size={44}
-  className="border border-white/20 bg-white/10 text-white"
-/>
+            <ProfileAvatar
+              size={44}
+              className="border border-white/20 bg-white/10 text-white"
+            />
             <p className="mt-3 text-sm font-semibold">Administrator</p>
             <p className="mt-1 text-[10px] uppercase tracking-wider text-white/50">
               Platform control
@@ -234,9 +457,8 @@ export default function AdminDashboardPage() {
           </div>
         </aside>
 
-        {/* Main Content */}
+        {/* Main */}
         <div className="min-w-0 flex-1">
-          {/* Topbar */}
           <header className="flex items-center justify-between border-b border-border bg-surface px-5 py-4 sm:px-8">
             <div>
               <p className="text-xs text-muted">Platform Management</p>
@@ -246,23 +468,13 @@ export default function AdminDashboardPage() {
             </div>
 
             <div className="flex items-center gap-3">
-              <button
-                type="button"
-                aria-label="Search"
-                className="flex h-10 w-10 items-center justify-center rounded-full border border-border text-charcoal transition hover:bg-cream"
-              >
-                <Search size={17} />
-              </button>
-
-              <button
-                type="button"
-                aria-label="Notifications"
-                className="relative flex h-10 w-10 items-center justify-center rounded-full border border-border text-charcoal transition hover:bg-cream"
+              <Link
+                href="/dashboard/admin"
+                aria-label="Dashboard"
+                className="flex h-10 w-10 items-center justify-center rounded-full border border-border text-charcoal hover:bg-cream"
               >
                 <Bell size={17} />
-                <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-red-500" />
-              </button>
-
+              </Link>
               <ProfileAvatar size={40} className="border border-border" />
             </div>
           </header>
@@ -282,8 +494,8 @@ export default function AdminDashboardPage() {
                   </h2>
 
                   <p className="mt-3 text-sm leading-7 text-white/65">
-                    Monitor marketplace activity, manage users, review
-                    products, and keep PixelMart running smoothly.
+                    Manage marketplace operations and respond to customer
+                    support requests from one place.
                   </p>
                 </div>
 
@@ -297,19 +509,19 @@ export default function AdminDashboardPage() {
               </div>
             </section>
 
-            {/* Stats */}
+            {/* Support Statistics */}
             <section>
               <div className="mb-5">
                 <h2 className="font-serif text-xl font-bold text-charcoal">
-                  Marketplace Performance
+                  Support Performance
                 </h2>
                 <p className="mt-1 text-xs text-muted">
-                  A summary of your marketplace activity.
+                  Live statistics from your support database.
                 </p>
               </div>
 
               <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-                {stats.map((stat) => {
+                {statCards.map((stat) => {
                   const Icon = stat.icon;
 
                   return (
@@ -317,19 +529,15 @@ export default function AdminDashboardPage() {
                       key={stat.label}
                       className="rounded-2xl border border-border bg-surface p-5"
                     >
-                      <div className="flex items-center justify-between">
-                        <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-cream text-gold">
-                          <Icon size={20} />
-                        </div>
-                        <ArrowUpRight size={17} className="text-muted" />
+                      <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-cream text-gold">
+                        <Icon size={20} />
                       </div>
 
-                      <p className="mt-5 text-xs text-muted">{stat.label}</p>
-                      <p className="mt-1 font-serif text-3xl font-bold text-charcoal">
-                        {stat.value}
+                      <p className="mt-5 text-xs text-muted">
+                        {stat.label}
                       </p>
-                      <p className="mt-2 text-[11px] text-muted">
-                        {stat.change}
+                      <p className="mt-1 font-serif text-3xl font-bold text-charcoal">
+                        {stat.value.toLocaleString()}
                       </p>
                     </div>
                   );
@@ -337,7 +545,7 @@ export default function AdminDashboardPage() {
               </div>
             </section>
 
-            {/* Management */}
+            {/* Management Links */}
             <section>
               <div className="mb-5">
                 <h2 className="font-serif text-xl font-bold text-charcoal">
@@ -382,193 +590,178 @@ export default function AdminDashboardPage() {
               </div>
             </section>
 
-            {/* Pending Applications */}
+            {/* Support Messages */}
             <section>
-              <div className="mb-5 flex items-end justify-between gap-3">
+              <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
                 <div>
                   <h2 className="font-serif text-xl font-bold text-charcoal">
-                    Seller Applications
+                    Customer Support Messages
                   </h2>
                   <p className="mt-1 text-xs text-muted">
-                    Applications waiting for admin review.
+                    Review messages submitted through the contact form.
                   </p>
                 </div>
 
-                <Link
-                  href="/dashboard/admin/applications"
-                  className="flex items-center gap-1 text-xs font-semibold text-gold hover:text-charcoal"
+                <button
+                  type="button"
+                  onClick={() => void loadMessages()}
+                  disabled={loading}
+                  className="inline-flex items-center justify-center gap-2 rounded-full border border-border bg-surface px-4 py-2.5 text-xs font-semibold text-charcoal transition hover:bg-cream disabled:opacity-50"
                 >
-                  View all
-                  <ArrowRight size={14} />
-                </Link>
+                  <RefreshCw
+                    size={14}
+                    className={loading ? "animate-spin" : ""}
+                  />
+                  Refresh
+                </button>
               </div>
 
-              <div className="overflow-hidden rounded-2xl border border-border bg-surface">
-                {applications.map((application, index) => (
-                  <div
-                    key={application.id}
-                    className={`flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:p-5 ${
-                      index !== applications.length - 1
-                        ? "border-b border-border"
-                        : ""
-                    }`}
-                  >
-                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-cream text-gold">
-                      <Store size={19} />
-                    </div>
-
-                    <div className="min-w-0 flex-1">
-                      <h3 className="text-sm font-semibold text-charcoal">
-                        {application.name}
-                      </h3>
-                      <p className="mt-1 text-xs text-muted">
-                        {application.email}
-                      </p>
-                      <p className="mt-1 text-[10px] text-muted">
-                        {application.category} · {application.date}
-                      </p>
-                    </div>
-
-                    <span className="inline-flex w-fit items-center gap-1.5 rounded-full bg-amber-50 px-3 py-1.5 text-[10px] font-semibold text-amber-700">
-                      <Clock size={12} />
-                      Pending
-                    </span>
-
-                    <Link
-                      href="/dashboard/admin/applications"
-                      className="inline-flex items-center justify-center gap-1 rounded-full border border-border px-4 py-2 text-xs font-semibold text-charcoal transition hover:bg-cream"
-                    >
-                      Review
-                      <ArrowRight size={13} />
-                    </Link>
+              {/* Search and filter */}
+              <div className="mb-4 flex flex-col gap-3 rounded-2xl border border-border bg-surface p-4 sm:flex-row">
+                <form
+                  onSubmit={handleSearch}
+                  className="flex min-w-0 flex-1 gap-2"
+                >
+                  <div className="relative min-w-0 flex-1">
+                    <Search
+                      size={16}
+                      className="absolute left-3 top-1/2 -translate-y-1/2 text-muted"
+                    />
+                    <input
+                      value={searchInput}
+                      onChange={(event) =>
+                        setSearchInput(event.target.value)
+                      }
+                      placeholder="Search name, email, subject..."
+                      className="w-full rounded-xl border border-border bg-cream py-3 pl-9 pr-3 text-xs text-charcoal outline-none focus:border-gold"
+                    />
                   </div>
-                ))}
-              </div>
-            </section>
 
-            {/* Pending Products */}
-            <section>
-              <div className="mb-5 flex items-end justify-between gap-3">
-                <div>
-                  <h2 className="font-serif text-xl font-bold text-charcoal">
-                    Products Awaiting Approval
-                  </h2>
-                  <p className="mt-1 text-xs text-muted">
-                    Review newly submitted marketplace products.
-                  </p>
-                </div>
+                  <button
+                    type="submit"
+                    className="rounded-xl bg-charcoal px-5 py-3 text-xs font-semibold text-white transition hover:bg-gold"
+                  >
+                    Search
+                  </button>
+                </form>
 
-                <Link
-                  href="/dashboard/admin/products"
-                  className="flex items-center gap-1 text-xs font-semibold text-gold hover:text-charcoal"
+                <select
+                  value={statusFilter}
+                  onChange={(event) => {
+                    setStatusFilter(event.target.value);
+                    setPage(1);
+                  }}
+                  className="rounded-xl border border-border bg-cream px-4 py-3 text-xs text-charcoal outline-none focus:border-gold"
                 >
-                  Manage products
-                  <ArrowRight size={14} />
-                </Link>
+                  <option value="">All statuses</option>
+                  <option value="new">New</option>
+                  <option value="in_progress">In Progress</option>
+                  <option value="resolved">Resolved</option>
+                </select>
               </div>
+
+              {error && (
+                <div className="mb-4 flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+                  <AlertCircle size={18} className="mt-0.5 shrink-0" />
+                  <p className="flex-1">{error}</p>
+                  <button
+                    type="button"
+                    onClick={() => setError("")}
+                    aria-label="Dismiss error"
+                  >
+                    <X size={16} />
+                  </button>
+                </div>
+              )}
 
               <div className="overflow-hidden rounded-2xl border border-border bg-surface">
-                {pendingProducts.map((product, index) => (
-                  <div
-                    key={product.id}
-                    className={`flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:p-5 ${
-                      index !== pendingProducts.length - 1
-                        ? "border-b border-border"
-                        : ""
-                    }`}
-                  >
-                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-cream text-gold">
-                      <Package size={19} />
-                    </div>
-
-                    <div className="min-w-0 flex-1">
-                      <h3 className="text-sm font-semibold text-charcoal">
-                        {product.name}
-                      </h3>
-                      <p className="mt-1 text-xs text-muted">
-                        {product.seller} · {product.category}
-                      </p>
-                    </div>
-
-                    <p className="text-sm font-bold text-charcoal">
-                      {product.price}
+                {loading ? (
+                  <div className="flex min-h-52 flex-col items-center justify-center gap-3 text-muted">
+                    <Loader2 size={28} className="animate-spin text-gold" />
+                    <p className="text-xs">Loading support messages...</p>
+                  </div>
+                ) : messages.length === 0 ? (
+                  <div className="flex min-h-52 flex-col items-center justify-center px-5 text-center">
+                    <MessageSquare size={34} className="text-muted" />
+                    <h3 className="mt-4 text-sm font-semibold text-charcoal">
+                      No support messages found
+                    </h3>
+                    <p className="mt-2 text-xs text-muted">
+                      New customer messages will appear here.
                     </p>
-
-                    <span className="inline-flex w-fit items-center gap-1.5 rounded-full bg-amber-50 px-3 py-1.5 text-[10px] font-semibold text-amber-700">
-                      <Clock size={12} />
-                      Pending
-                    </span>
                   </div>
-                ))}
-              </div>
-            </section>
+                ) : (
+                  <>
+                    <div className="divide-y divide-border">
+                      {messages.map((message) => (
+                        <div
+                          key={message._id}
+                          className="flex flex-col gap-4 p-4 sm:flex-row sm:items-center sm:p-5"
+                        >
+                          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-cream text-gold">
+                            <Mail size={19} />
+                          </div>
 
-            {/* Recent Orders */}
-            <section>
-              <div className="mb-5 flex items-end justify-between gap-3">
-                <div>
-                  <h2 className="font-serif text-xl font-bold text-charcoal">
-                    Recent Orders
-                  </h2>
-                  <p className="mt-1 text-xs text-muted">
-                    Latest marketplace transactions.
-                  </p>
-                </div>
+                          <div className="min-w-0 flex-1">
+                            <h3 className="truncate text-sm font-semibold text-charcoal">
+                              {message.subject}
+                            </h3>
+                            <p className="mt-1 text-xs text-muted">
+                              {message.name} · {message.email}
+                            </p>
+                            <p className="mt-1 text-[10px] text-muted">
+                              {formatDate(message.createdAt)}
+                            </p>
+                          </div>
 
-                <Link
-                  href="/dashboard/admin/orders"
-                  className="flex items-center gap-1 text-xs font-semibold text-gold hover:text-charcoal"
-                >
-                  View all
-                  <ArrowRight size={14} />
-                </Link>
-              </div>
-
-              <div className="overflow-x-auto rounded-2xl border border-border bg-surface">
-                <table className="w-full min-w-[650px] text-left">
-                  <thead className="border-b border-border bg-cream">
-                    <tr className="text-[10px] uppercase tracking-wider text-muted">
-                      <th className="px-5 py-4 font-semibold">Order ID</th>
-                      <th className="px-5 py-4 font-semibold">Buyer</th>
-                      <th className="px-5 py-4 font-semibold">Product</th>
-                      <th className="px-5 py-4 font-semibold">Amount</th>
-                      <th className="px-5 py-4 font-semibold">Status</th>
-                    </tr>
-                  </thead>
-
-                  <tbody>
-                    {recentOrders.map((order) => (
-                      <tr
-                        key={order.id}
-                        className="border-b border-border last:border-0"
-                      >
-                        <td className="px-5 py-4 text-xs font-semibold text-charcoal">
-                          {order.id}
-                        </td>
-                        <td className="px-5 py-4 text-xs text-charcoal">
-                          {order.buyer}
-                        </td>
-                        <td className="px-5 py-4 text-xs text-muted">
-                          {order.product}
-                        </td>
-                        <td className="px-5 py-4 text-xs font-semibold text-charcoal">
-                          {order.amount}
-                        </td>
-                        <td className="px-5 py-4">
                           <span
-                            className={`rounded-full px-2.5 py-1 text-[10px] font-semibold ${
-                              order.status === "Completed"
-                                ? "bg-green-50 text-green-700"
-                                : "bg-amber-50 text-amber-700"
-                            }`}
+                            className={`w-fit rounded-full px-3 py-1.5 text-[10px] font-semibold ${statusStyles[message.status]}`}
                           >
-                            {order.status}
+                            {statusLabels[message.status]}
                           </span>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+
+                          <button
+                            type="button"
+                            onClick={() =>
+                              void handleOpenMessage(message._id)
+                            }
+                            className="inline-flex items-center justify-center gap-2 rounded-full border border-border px-4 py-2.5 text-xs font-semibold text-charcoal transition hover:bg-cream"
+                          >
+                            View message
+                            <ArrowRight size={13} />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+
+                    {/* Pagination */}
+                    <div className="flex flex-col gap-3 border-t border-border bg-cream/50 px-4 py-4 sm:flex-row sm:items-center sm:justify-between">
+                      <p className="text-xs text-muted">
+                        Page {page} of {totalPages}
+                      </p>
+
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          disabled={page <= 1 || loading}
+                          onClick={() => setPage((current) => current - 1)}
+                          className="rounded-full border border-border bg-surface px-4 py-2 text-xs font-semibold text-charcoal disabled:cursor-not-allowed disabled:opacity-40"
+                        >
+                          Previous
+                        </button>
+
+                        <button
+                          type="button"
+                          disabled={page >= totalPages || loading}
+                          onClick={() => setPage((current) => current + 1)}
+                          className="rounded-full border border-border bg-surface px-4 py-2 text-xs font-semibold text-charcoal disabled:cursor-not-allowed disabled:opacity-40"
+                        >
+                          Next
+                        </button>
+                      </div>
+                    </div>
+                  </>
+                )}
               </div>
             </section>
 
@@ -583,8 +776,8 @@ export default function AdminDashboardPage() {
                   Keep your marketplace secure
                 </h3>
                 <p className="mt-1 text-xs leading-6 text-muted">
-                  Review seller applications, monitor product submissions,
-                  and manage platform activity responsibly.
+                  Only authorized administrators can access support
+                  messages and update their status.
                 </p>
               </div>
 
@@ -592,7 +785,7 @@ export default function AdminDashboardPage() {
                 href="/contact"
                 className="inline-flex shrink-0 items-center justify-center gap-2 rounded-full bg-charcoal px-5 py-3 text-xs font-semibold text-white transition hover:bg-gold"
               >
-                Support
+                Contact Page
                 <ArrowRight size={14} />
               </Link>
             </section>
@@ -603,6 +796,151 @@ export default function AdminDashboardPage() {
           </div>
         </div>
       </div>
+
+      {/* Message Details Modal */}
+      {(detailLoading || selectedMessage) && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-3xl bg-surface p-6 shadow-2xl sm:p-8">
+            <div className="mb-6 flex items-start justify-between gap-4">
+              <div>
+                <p className="text-[10px] font-bold uppercase tracking-widest text-gold">
+                  Customer Support
+                </p>
+                <h2 className="mt-2 font-serif text-xl font-bold text-charcoal">
+                  Message Details
+                </h2>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setSelectedMessage(null)}
+                aria-label="Close message details"
+                className="rounded-full border border-border p-2 text-muted hover:bg-cream"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            {detailLoading ? (
+              <div className="flex min-h-48 items-center justify-center">
+                <Loader2 size={28} className="animate-spin text-gold" />
+              </div>
+            ) : selectedMessage ? (
+              <div className="space-y-5">
+                <div className="grid gap-4 rounded-2xl bg-cream p-4 sm:grid-cols-2">
+                  <div>
+                    <p className="text-[10px] uppercase tracking-wider text-muted">
+                      Sender
+                    </p>
+                    <p className="mt-1 text-sm font-semibold text-charcoal">
+                      {selectedMessage.name}
+                    </p>
+                  </div>
+
+                  <div>
+                    <p className="text-[10px] uppercase tracking-wider text-muted">
+                      Email
+                    </p>
+                    <a
+                      href={`mailto:${selectedMessage.email}`}
+                      className="mt-1 block break-all text-sm font-semibold text-charcoal hover:text-gold"
+                    >
+                      {selectedMessage.email}
+                    </a>
+                  </div>
+
+                  <div>
+                    <p className="text-[10px] uppercase tracking-wider text-muted">
+                      Received
+                    </p>
+                    <p className="mt-1 text-sm text-charcoal">
+                      {formatDate(selectedMessage.createdAt)}
+                    </p>
+                  </div>
+
+                  <div>
+                    <p className="text-[10px] uppercase tracking-wider text-muted">
+                      Current Status
+                    </p>
+                    <span
+                      className={`mt-1 inline-flex rounded-full px-3 py-1 text-xs font-semibold ${statusStyles[selectedMessage.status]}`}
+                    >
+                      {statusLabels[selectedMessage.status]}
+                    </span>
+                  </div>
+                </div>
+
+                <div>
+                  <p className="text-xs font-semibold text-muted">Subject</p>
+                  <h3 className="mt-2 text-base font-bold text-charcoal">
+                    {selectedMessage.subject}
+                  </h3>
+                </div>
+
+                <div>
+                  <p className="mb-2 text-xs font-semibold text-muted">
+                    Customer Message
+                  </p>
+                  <div className="whitespace-pre-wrap rounded-2xl border border-border bg-cream p-5 text-sm leading-7 text-charcoal">
+                    {selectedMessage.message}
+                  </div>
+                </div>
+
+                <div className="border-t border-border pt-5">
+                  <label
+                    htmlFor="support-status"
+                    className="mb-2 block text-xs font-semibold text-charcoal"
+                  >
+                    Update Support Status
+                  </label>
+
+                  <select
+                    id="support-status"
+                    value={selectedMessage.status}
+                    disabled={updatingId === selectedMessage._id}
+                    onChange={(event) =>
+                      void handleStatusUpdate(
+                        selectedMessage._id,
+                        event.target.value as SupportStatus
+                      )
+                    }
+                    className="w-full rounded-xl border border-border bg-cream px-4 py-3 text-sm text-charcoal outline-none focus:border-gold disabled:opacity-50"
+                  >
+                    <option value="new">New</option>
+                    <option value="in_progress">In Progress</option>
+                    <option value="resolved">Resolved</option>
+                  </select>
+
+                  {updatingId === selectedMessage._id && (
+                    <p className="mt-2 flex items-center gap-2 text-xs text-muted">
+                      <Loader2 size={14} className="animate-spin" />
+                      Updating status...
+                    </p>
+                  )}
+                </div>
+
+                <div className="flex flex-col gap-3 sm:flex-row">
+                  <a
+                    href={`mailto:${selectedMessage.email}?subject=${encodeURIComponent(`Re: ${selectedMessage.subject}`)}`}
+                    className="inline-flex flex-1 items-center justify-center gap-2 rounded-full bg-charcoal px-5 py-3 text-xs font-semibold text-white transition hover:bg-gold"
+                  >
+                    <Mail size={15} />
+                    Reply by Email
+                  </a>
+
+                  <button
+                    type="button"
+                    onClick={() => setSelectedMessage(null)}
+                    className="rounded-full border border-border px-5 py-3 text-xs font-semibold text-charcoal hover:bg-cream"
+                  >
+                    Close
+                  </button>
+                </div>
+              </div>
+            ) : null}
+          </div>
+        </div>
+      )}
     </main>
   );
 }
