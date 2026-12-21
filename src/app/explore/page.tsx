@@ -1,707 +1,790 @@
 
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import {
   Search,
   SlidersHorizontal,
-  ArrowUpRight,
-  ShoppingBag,
-  ShoppingCart,
-  Sparkles,
-  ArrowDownUp,
   X,
-  LayoutGrid,
-  Code2,
-  Palette,
-  BookOpen,
-  Layers3,
-  Check,
-  Loader2,
-  AlertCircle,
+  ChevronLeft,
+  ChevronRight,
+  ShoppingBag,
+  Star,
+  ArrowUpDown,
+  Package,
   RefreshCw,
+  AlertCircle,
 } from "lucide-react";
-import { useCart } from "../context/CartContext";
 
-const API_URL =
-  process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000";
+const API_URL = (
+  process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000"
+).replace(/\/+$/, "");
 
-interface Product {
+type Product = {
   _id: string;
   title: string;
   description: string;
   category: string;
   price: number;
+  compareAtPrice?: number;
   thumbnail: string;
-  totalSales: number;
-  averageRating: number;
-  reviewCount: number;
-  isFeatured: boolean;
-  tags: string[];
-}
+  totalSales?: number;
+  averageRating?: number;
+  reviewCount?: number;
+  isFeatured?: boolean;
+  tags?: string[];
+  createdAt?: string;
+};
 
-interface ProductsResponse {
+type Pagination = {
+  page: number;
+  limit: number;
+  total: number;
+  totalPages: number;
+  hasNextPage?: boolean;
+  hasPreviousPage?: boolean;
+};
+
+type ProductsResponse = {
   success: boolean;
-  data: Product[];
   message?: string;
-}
+  data?: Product[];
+  categories?: string[];
+  pagination?: Pagination;
+};
 
-const categoryIcons = [
-  { name: "Website Templates", icon: Code2 },
-  { name: "UI Kits", icon: Layers3 },
-  { name: "Graphics", icon: Palette },
-  { name: "E-books", icon: BookOpen },
-  { name: "Illustrations", icon: Palette },
-  { name: "Presentation Templates", icon: LayoutGrid },
-  { name: "Source Code", icon: Code2 },
+const DEFAULT_PAGINATION: Pagination = {
+  page: 1,
+  limit: 12,
+  total: 0,
+  totalPages: 0,
+};
+
+const SORT_OPTIONS = [
+  { value: "newest", label: "Newest First" },
+  { value: "featured", label: "Featured" },
+  { value: "popular", label: "Most Popular" },
+  { value: "lowPrice", label: "Price: Low to High" },
+  { value: "highPrice", label: "Price: High to Low" },
+  { value: "rating", label: "Top Rated" },
 ];
 
-export default function ExplorePage() {
-  const { addToCart, cartCount } = useCart();
+const formatPrice = (price: number) =>
+  new Intl.NumberFormat("en-US", {
+    style: "currency",
+    currency: "USD",
+  }).format(price);
 
+export default function ExplorePage() {
   const [products, setProducts] = useState<Product[]>([]);
+  const [categories, setCategories] = useState<string[]>([]);
+  const [pagination, setPagination] =
+    useState<Pagination>(DEFAULT_PAGINATION);
+
   const [search, setSearch] = useState("");
-  const [activeCategory, setActiveCategory] = useState("All Products");
-  const [sort, setSort] = useState("featured");
-  const [mobileFilters, setMobileFilters] = useState(false);
+  const [activeCategory, setActiveCategory] = useState("All");
+  const [sort, setSort] = useState("newest");
+  const [minPrice, setMinPrice] = useState("");
+  const [maxPrice, setMaxPrice] = useState("");
+  const [minRating, setMinRating] = useState("0");
+
+  const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [addedProduct, setAddedProduct] = useState("");
+  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
+  const [retryKey, setRetryKey] = useState(0);
 
-  const fetchProducts = async () => {
-    setLoading(true);
-    setError("");
+  const priceError =
+    minPrice !== "" &&
+    maxPrice !== "" &&
+    Number(minPrice) > Number(maxPrice)
+      ? "Minimum price cannot exceed maximum price."
+      : minPrice !== "" && Number(minPrice) < 0
+        ? "Minimum price cannot be negative."
+        : maxPrice !== "" && Number(maxPrice) < 0
+          ? "Maximum price cannot be negative."
+          : "";
 
-    try {
-      const response = await fetch(
-        `${API_URL}/api/products?limit=100&sort=newest`,
-        { cache: "no-store" }
-      );
-
-      const result: ProductsResponse = await response.json();
-
-      if (!response.ok || !result.success || !Array.isArray(result.data)) {
-        throw new Error(result.message || "Unable to load products.");
+  const fetchProducts = useCallback(
+    async (signal: AbortSignal) => {
+      if (priceError) {
+        setProducts([]);
+        setPagination(DEFAULT_PAGINATION);
+        setError(priceError);
+        setLoading(false);
+        return;
       }
 
-      setProducts(result.data);
-    } catch (err) {
-      console.error("Product loading error:", err);
+      setLoading(true);
+      setError("");
 
-      setError(
-        err instanceof Error
-          ? err.message
-          : "Something went wrong while loading products."
-      );
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    let active = true;
-
-    const loadProducts = async () => {
       try {
+        const params = new URLSearchParams();
+
+        params.set("page", String(page));
+        params.set("limit", "12");
+        params.set("sort", sort);
+
+        if (search.trim()) {
+          params.set("search", search.trim());
+        }
+
+        if (activeCategory !== "All") {
+          params.set("category", activeCategory);
+        }
+
+        if (minPrice !== "") {
+          params.set("minPrice", minPrice);
+        }
+
+        if (maxPrice !== "") {
+          params.set("maxPrice", maxPrice);
+        }
+
+        if (minRating !== "0") {
+          params.set("minRating", minRating);
+        }
+
         const response = await fetch(
-          `${API_URL}/api/products?limit=100&sort=newest`,
-          { cache: "no-store" }
+          `${API_URL}/api/products?${params.toString()}`,
+          {
+            method: "GET",
+            headers: {
+              Accept: "application/json",
+            },
+            cache: "no-store",
+            signal,
+          }
         );
 
         const result: ProductsResponse = await response.json();
 
-        if (!response.ok || !result.success || !Array.isArray(result.data)) {
-          throw new Error(result.message || "Unable to load products.");
-        }
-
-        if (active) {
-          setProducts(result.data);
-          setError("");
-        }
-      } catch (err) {
-        if (active) {
-          setError(
-            err instanceof Error
-              ? err.message
-              : "Unable to connect to the server."
+        if (!response.ok || !result.success) {
+          throw new Error(
+            result.message || "Unable to load products. Please try again."
           );
         }
+
+        if (signal.aborted) return;
+
+        const productList = Array.isArray(result.data)
+          ? result.data
+          : [];
+
+        setProducts(productList);
+        setCategories(
+          Array.isArray(result.categories) ? result.categories : []
+        );
+
+        setPagination(
+          result.pagination || {
+            page,
+            limit: 12,
+            total: productList.length,
+            totalPages: productList.length > 0 ? 1 : 0,
+          }
+        );
+      } catch (err) {
+        if (err instanceof Error && err.name === "AbortError") {
+          return;
+        }
+
+        if (signal.aborted) return;
+
+        setProducts([]);
+        setPagination(DEFAULT_PAGINATION);
+        setError(
+          err instanceof Error
+            ? err.message
+            : "Something went wrong while loading products."
+        );
       } finally {
-        if (active) {
+        if (!signal.aborted) {
           setLoading(false);
         }
       }
-    };
+    },
+    [
+      page,
+      sort,
+      search,
+      activeCategory,
+      minPrice,
+      maxPrice,
+      minRating,
+      priceError,
+    ]
+  );
 
-    void loadProducts();
+  useEffect(() => {
+    const controller = new AbortController();
+
+    const timeoutId = window.setTimeout(() => {
+      void fetchProducts(controller.signal);
+    }, 350);
 
     return () => {
-      active = false;
+      window.clearTimeout(timeoutId);
+      controller.abort();
     };
-  }, []);
+  }, [fetchProducts, retryKey]);
 
-  const categories = useMemo(() => {
-    const availableCategories = Array.from(
-      new Set(products.map((product) => product.category).filter(Boolean))
-    );
+  const resetFilters = () => {
+    setSearch("");
+    setActiveCategory("All");
+    setSort("newest");
+    setMinPrice("");
+    setMaxPrice("");
+    setMinRating("0");
+    setPage(1);
+    setError("");
+  };
 
-    return [
-      { name: "All Products", icon: LayoutGrid },
-      ...availableCategories.map((name) => ({
-        name,
-        icon:
-          categoryIcons.find((category) => category.name === name)?.icon ||
-          ShoppingBag,
-      })),
-    ];
-  }, [products]);
-
-  const filteredProducts = useMemo(() => {
-    let result = products.filter((product) => {
-      const keyword = search.toLowerCase();
-
-      const matchesSearch =
-        product.title.toLowerCase().includes(keyword) ||
-        product.description.toLowerCase().includes(keyword) ||
-        product.category.toLowerCase().includes(keyword) ||
-        (product.tags || []).some((tag) =>
-          tag.toLowerCase().includes(keyword)
-        );
-
-      const matchesCategory =
-        activeCategory === "All Products" ||
-        product.category === activeCategory;
-
-      return matchesSearch && matchesCategory;
-    });
-
-    if (sort === "low") {
-      result = [...result].sort((a, b) => a.price - b.price);
+  const handlePageChange = (nextPage: number) => {
+    if (
+      nextPage < 1 ||
+      nextPage > pagination.totalPages ||
+      nextPage === page
+    ) {
+      return;
     }
 
-    if (sort === "high") {
-      result = [...result].sort((a, b) => b.price - a.price);
-    }
+    setPage(nextPage);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
 
-    if (sort === "popular") {
-      result = [...result].sort(
-        (a, b) => b.totalSales - a.totalSales
-      );
-    }
+  const activeFilterCount = [
+    activeCategory !== "All",
+    Boolean(minPrice),
+    Boolean(maxPrice),
+    minRating !== "0",
+  ].filter(Boolean).length;
 
-    if (sort === "featured") {
-      result = [...result].sort(
-        (a, b) => Number(b.isFeatured) - Number(a.isFeatured)
-      );
-    }
-
-    return result;
-  }, [products, search, activeCategory, sort]);
-
-  function handleAddToCart(product: Product) {
-    addToCart({
-      id: product._id,
-      title: product.title,
-      category: product.category,
-      price: product.price,
-      thumbnail: product.thumbnail,
-    });
-
-    setAddedProduct(product._id);
-
-    window.setTimeout(() => {
-      setAddedProduct((current) =>
-        current === product._id ? "" : current
-      );
-    }, 1500);
-  }
+  const pageNumbers = Array.from(
+    { length: pagination.totalPages },
+    (_, index) => index + 1
+  ).filter(
+    (number) =>
+      number === 1 ||
+      number === pagination.totalPages ||
+      Math.abs(number - page) <= 2
+  );
 
   return (
-    <main className="min-h-screen bg-[#F8F6F1] text-[#292821]">
-      {/* Announcement */}
-      <div className="bg-[#292821] px-4 py-2.5 text-center text-[10px] font-medium tracking-[0.2em] text-[#E8DCC6]">
-        A CURATED WORLD OF DIGITAL CREATIVITY
-      </div>
-
-      {/* Navigation */}
-      <header className="sticky top-0 z-40 border-b border-[#E9E4DA] bg-[#F8F6F1]/95 backdrop-blur-xl">
-        <nav className="mx-auto flex max-w-[1440px] items-center justify-between gap-4 px-6 py-5 lg:px-12">
-          <Link href="/" className="flex shrink-0 items-center gap-3">
-            <span className="flex h-9 w-9 items-center justify-center bg-[#292821] font-serif text-xl text-white">
-              P.
-            </span>
-            <span className="text-[22px] font-semibold tracking-[-0.06em]">
-              pixelmart<span className="text-[#A58B65]">.</span>
-            </span>
-          </Link>
-
-          <div className="hidden items-center gap-10 text-[13px] font-medium text-[#77746B] md:flex">
-            <Link href="/" className="transition hover:text-[#A58B65]">
-              Home
-            </Link>
-            <Link href="/explore" className="text-[#A58B65]">
-              Explore
-            </Link>
-            <Link
-              href="/become-seller"
-              className="transition hover:text-[#A58B65]"
-            >
-              Become a Seller
-            </Link>
-            <Link
-              href="/about"
-              className="transition hover:text-[#A58B65]"
-            >
-              Our Story
-            </Link>
-          </div>
-
-          <div className="flex shrink-0 items-center gap-4 sm:gap-5">
-            <Link
-              href="/cart"
-              className="relative flex items-center gap-2 text-sm transition hover:text-[#A58B65]"
-            >
-              <ShoppingCart size={19} />
-              <span className="hidden sm:inline">Cart</span>
-              <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-[#292821] px-1 text-[10px] text-white">
-                {cartCount}
-              </span>
-            </Link>
-
-            <Link
-              href="/login"
-              className="hidden text-[13px] font-medium sm:block"
-            >
-              Sign in
-            </Link>
-
-            <Link
-              href="/register"
-              className="bg-[#5c5733] px-4 py-3 text-[12px] font-medium text-white transition hover:bg-[#A58B65] sm:px-5"
-            >
-              Get Started
-              <ArrowUpRight className="ml-2 inline" size={14} />
-            </Link>
-          </div>
-        </nav>
-      </header>
-
+    <main className="min-h-screen bg-[#fffaf0] text-[#29251f]">
       {/* Hero */}
-      <section className="border-b border-[#E9E4DA] bg-[#F1EDE4]">
-        <div className="mx-auto max-w-[1440px] px-6 py-16 lg:px-12 lg:py-24">
-          <div className="grid items-end gap-10 md:grid-cols-[1fr_auto]">
-            <div>
-              <div className="mb-7 flex items-center gap-3 text-[10px] font-semibold tracking-[0.25em] text-[#A58B65]">
-                <Sparkles size={15} />
-                THE PIXELMART COLLECTION
-              </div>
+      <section className="border-b border-[#eadfc9] bg-[#fff5df]">
+        <div className="mx-auto max-w-7xl px-5 py-16 md:px-8 md:py-20">
+          <div className="mx-auto max-w-3xl text-center">
+            <span className="mb-4 inline-flex items-center gap-2 rounded-full border border-[#e8d4a8] bg-white px-4 py-2 text-xs font-semibold uppercase tracking-[0.18em] text-[#98712d]">
+              <ShoppingBag size={14} />
+              PixelMart Marketplace
+            </span>
 
-              <h1 className="max-w-4xl font-serif text-5xl leading-[1.08] tracking-[-0.045em] sm:text-6xl lg:text-[82px]">
-                Find your next
-                <br />
-                <span className="italic text-[#A58B65]">
-                  creative essential.
-                </span>
-              </h1>
+            <h1 className="text-4xl font-bold leading-tight tracking-tight md:text-6xl">
+              Discover Digital
+              <span className="block text-[#b58a3b]">
+                Products & Creators
+              </span>
+            </h1>
 
-              <p className="mt-7 max-w-lg text-[14px] leading-8 text-[#77746B]">
-                Thoughtfully made digital resources. Exceptional ideas.
-                Independent creators. All in one inspiring place.
-              </p>
-            </div>
+            <p className="mx-auto mt-5 max-w-2xl text-sm leading-7 text-[#776d5d] md:text-base">
+              Explore useful digital products, discover independent
+              creators, and find the perfect resources for your next
+              project.
+            </p>
 
-            <div className="border-l border-[#D8CFC0] pl-6">
-              <p className="font-serif text-4xl">
-                {String(products.length).padStart(2, "0")}
-              </p>
-              <p className="mt-2 text-[10px] tracking-[0.18em] text-[#77746B]">
-                AVAILABLE PRODUCTS
-              </p>
-            </div>
-          </div>
-
-          {/* Search */}
-          <div className="mt-12 flex max-w-3xl flex-col gap-3 sm:flex-row">
-            <div className="flex flex-1 items-center border border-[#DED7CA] bg-white px-5 py-1">
-              <Search size={19} className="shrink-0 text-[#A58B65]" />
+            <div className="mx-auto mt-8 flex max-w-2xl items-center gap-3 rounded-2xl border border-[#e8d9bd] bg-white p-2 shadow-sm">
+              <Search className="ml-3 shrink-0 text-[#a58a5b]" size={21} />
 
               <input
                 type="search"
                 value={search}
-                onChange={(event) => setSearch(event.target.value)}
-                placeholder="What are you looking for?"
-                className="w-full bg-transparent px-4 py-4 text-[13px] outline-none placeholder:text-[#A7A195]"
+                onChange={(event) => {
+                  setSearch(event.target.value);
+                  setPage(1);
+                }}
+                placeholder="Search products, categories, tags..."
+                aria-label="Search products"
+                className="min-w-0 flex-1 bg-transparent px-2 py-3 text-sm outline-none placeholder:text-[#a99f8e]"
               />
 
               {search && (
                 <button
                   type="button"
-                  onClick={() => setSearch("")}
+                  onClick={() => {
+                    setSearch("");
+                    setPage(1);
+                  }}
                   aria-label="Clear search"
-                  className="text-[#77746B] hover:text-black"
+                  className="rounded-lg p-2 text-[#8d806d] hover:bg-[#fff5df]"
                 >
-                  <X size={17} />
+                  <X size={18} />
                 </button>
               )}
             </div>
-
-            <button
-              type="button"
-              onClick={() => setMobileFilters(!mobileFilters)}
-              className="flex items-center justify-center gap-2 border border-[#292821] bg-[#292821] px-8 py-4 text-[12px] font-medium text-white transition hover:border-[#A58B65] hover:bg-[#A58B65]"
-            >
-              <SlidersHorizontal size={16} />
-              {mobileFilters ? "Hide filters" : "Browse filters"}
-            </button>
-          </div>
-
-          <div className="mt-6 flex flex-wrap gap-x-6 gap-y-2 text-[10px] tracking-wide text-[#77746B]">
-            <span>✓ Carefully curated</span>
-            <span>✓ Instant digital access</span>
-            <span>✓ Independent creators</span>
           </div>
         </div>
       </section>
 
       {/* Marketplace */}
-      <section className="mx-auto max-w-[1440px] px-6 py-14 lg:px-12 lg:py-20">
-        <div className="mb-12 flex flex-wrap items-end justify-between gap-5">
+      <section className="mx-auto max-w-7xl px-5 py-12 md:px-8">
+        <div className="mb-8 flex flex-col gap-5 md:flex-row md:items-end md:justify-between">
           <div>
-            <p className="text-[10px] font-semibold tracking-[0.24em] text-[#A58B65]">
-              DISCOVER SOMETHING NEW
+            <p className="mb-2 text-xs font-semibold uppercase tracking-[0.2em] text-[#b58a3b]">
+              Marketplace
             </p>
-            <h2 className="mt-3 font-serif text-4xl tracking-tight sm:text-5xl">
-              The marketplace
-            </h2>
+
+            <h2 className="text-3xl font-bold">Explore Products</h2>
+
+            <p className="mt-2 text-sm text-[#857a69]">
+              Discover digital resources from talented creators.
+            </p>
           </div>
 
-          <div className="flex items-center gap-3 border-b border-[#D8CFC0] pb-2">
-            <ArrowDownUp size={15} className="text-[#A58B65]" />
-
-            <select
-              value={sort}
-              onChange={(event) => setSort(event.target.value)}
-              aria-label="Sort products"
-              className="bg-transparent text-[12px] outline-none"
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              onClick={() => setMobileFiltersOpen((open) => !open)}
+              aria-expanded={mobileFiltersOpen}
+              className="flex items-center gap-2 rounded-xl border border-[#e5d9c3] bg-white px-4 py-3 text-sm font-semibold transition hover:border-[#b58a3b] md:hidden"
             >
-              <option value="featured">Featured products</option>
-              <option value="popular">Most popular</option>
-              <option value="low">Price: Low to High</option>
-              <option value="high">Price: High to Low</option>
-            </select>
+              <SlidersHorizontal size={17} />
+              Filters
+
+              {activeFilterCount > 0 && (
+                <span className="rounded-full bg-[#b58a3b] px-2 py-0.5 text-xs text-white">
+                  {activeFilterCount}
+                </span>
+              )}
+            </button>
+
+            <label className="flex items-center gap-2 rounded-xl border border-[#e5d9c3] bg-white px-4 py-3">
+              <ArrowUpDown size={16} className="text-[#a58a5b]" />
+
+              <select
+                value={sort}
+                onChange={(event) => {
+                  setSort(event.target.value);
+                  setPage(1);
+                }}
+                className="max-w-[190px] bg-transparent text-sm font-medium outline-none"
+                aria-label="Sort products"
+              >
+                {SORT_OPTIONS.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+            </label>
           </div>
         </div>
 
-        <div className="grid gap-12 lg:grid-cols-[230px_1fr]">
-          {/* Sidebar */}
-          <aside className={`${mobileFilters ? "block" : "hidden"} lg:block`}>
-            <div className="sticky top-28">
-              <div className="flex items-center justify-between border-b border-[#DED7CA] pb-5">
-                <h3 className="text-[12px] font-semibold tracking-[0.12em]">
-                  CATEGORIES
-                </h3>
-                <span className="text-[10px] text-[#A58B65]">
-                  {String(categories.length).padStart(2, "0")}
-                </span>
-              </div>
+        <div className="grid grid-cols-1 gap-8 md:grid-cols-[240px_minmax(0,1fr)]">
+          {/* Filters */}
+          <aside
+            className={`${
+              mobileFiltersOpen ? "block" : "hidden"
+            } h-fit rounded-2xl border border-[#e8ddca] bg-white p-5 md:block`}
+          >
+            <div className="mb-6 flex items-center justify-between">
+              <h3 className="flex items-center gap-2 font-bold">
+                <SlidersHorizontal size={18} />
+                Filters
+              </h3>
 
-              <div className="mt-5 space-y-1">
-                {categories.map((category) => {
-                  const Icon = category.icon;
-                  const active = activeCategory === category.name;
+              <button
+                type="button"
+                onClick={resetFilters}
+                className="text-xs font-semibold text-[#a57b32] hover:underline"
+              >
+                Clear all
+              </button>
+            </div>
 
-                  return (
-                    <button
-                      key={category.name}
-                      type="button"
-                      onClick={() => {
-                        setActiveCategory(category.name);
-                        setMobileFilters(false);
-                      }}
-                      className={`flex w-full items-center justify-between px-3 py-4 text-left text-[12px] transition ${
-                        active
-                          ? "bg-[#EDE7DC] font-semibold text-[#292821]"
-                          : "text-[#77746B] hover:bg-[#F1EDE4] hover:text-[#292821]"
-                      }`}
-                    >
-                      <span className="flex items-center gap-3">
-                        <Icon size={16} className="text-[#A58B65]" />
-                        {category.name}
-                      </span>
-                      {active && <Check size={15} />}
-                    </button>
-                  );
-                })}
-              </div>
+            {/* Categories */}
+            <div className="border-b border-[#eee5d7] pb-6">
+              <h4 className="mb-4 text-sm font-bold">Categories</h4>
 
-              <div className="mt-10 border-t border-[#DED7CA] pt-7">
-                <p className="text-[10px] font-semibold tracking-[0.18em] text-[#A58B65]">
-                  A NOTE TO CREATORS
-                </p>
-
-                <h3 className="mt-4 font-serif text-2xl leading-snug">
-                  Your next idea belongs here.
-                </h3>
-
-                <p className="mt-3 text-[12px] leading-6 text-[#77746B]">
-                  Share your work with a community that appreciates creativity.
-                </p>
-
-                <Link
-                  href="/become-seller"
-                  className="mt-5 inline-flex items-center gap-2 text-[11px] font-semibold"
+              <div className="flex max-h-64 flex-col gap-2 overflow-y-auto">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveCategory("All");
+                    setPage(1);
+                  }}
+                  className={`rounded-lg px-3 py-2.5 text-left text-sm transition ${
+                    activeCategory === "All"
+                      ? "bg-[#f8edda] font-semibold text-[#9a702d]"
+                      : "text-[#776d5d] hover:bg-[#fffaf0]"
+                  }`}
                 >
-                  Become a seller <ArrowUpRight size={15} />
-                </Link>
+                  All Categories
+                </button>
+
+                {categories.map((category) => (
+                  <button
+                    key={category}
+                    type="button"
+                    onClick={() => {
+                      setActiveCategory(category);
+                      setPage(1);
+                    }}
+                    className={`rounded-lg px-3 py-2.5 text-left text-sm transition ${
+                      activeCategory === category
+                        ? "bg-[#f8edda] font-semibold text-[#9a702d]"
+                        : "text-[#776d5d] hover:bg-[#fffaf0]"
+                    }`}
+                  >
+                    {category}
+                  </button>
+                ))}
               </div>
             </div>
+
+            {/* Price */}
+            <div className="border-b border-[#eee5d7] py-6">
+              <h4 className="mb-4 text-sm font-bold">Price Range</h4>
+
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label
+                    htmlFor="minPrice"
+                    className="mb-2 block text-xs text-[#857a69]"
+                  >
+                    Minimum
+                  </label>
+
+                  <input
+                    id="minPrice"
+                    type="number"
+                    min="0"
+                    value={minPrice}
+                    onChange={(event) => {
+                      setMinPrice(event.target.value);
+                      setPage(1);
+                    }}
+                    placeholder="$0"
+                    className="w-full rounded-lg border border-[#e8ddca] px-3 py-2.5 text-sm outline-none focus:border-[#b58a3b]"
+                  />
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="maxPrice"
+                    className="mb-2 block text-xs text-[#857a69]"
+                  >
+                    Maximum
+                  </label>
+
+                  <input
+                    id="maxPrice"
+                    type="number"
+                    min="0"
+                    value={maxPrice}
+                    onChange={(event) => {
+                      setMaxPrice(event.target.value);
+                      setPage(1);
+                    }}
+                    placeholder="$500"
+                    className="w-full rounded-lg border border-[#e8ddca] px-3 py-2.5 text-sm outline-none focus:border-[#b58a3b]"
+                  />
+                </div>
+              </div>
+
+              {priceError && (
+                <p className="mt-3 text-xs text-red-600">{priceError}</p>
+              )}
+            </div>
+
+            {/* Rating */}
+            <div className="py-6">
+              <h4 className="mb-4 text-sm font-bold">Minimum Rating</h4>
+
+              <select
+                value={minRating}
+                onChange={(event) => {
+                  setMinRating(event.target.value);
+                  setPage(1);
+                }}
+                className="w-full rounded-lg border border-[#e8ddca] bg-white px-3 py-3 text-sm outline-none focus:border-[#b58a3b]"
+              >
+                <option value="0">All Ratings</option>
+                <option value="4">4 Stars & Above</option>
+                <option value="3">3 Stars & Above</option>
+                <option value="2">2 Stars & Above</option>
+                <option value="1">1 Star & Above</option>
+              </select>
+            </div>
+
+            <p className="text-xs leading-5 text-[#9a8d78]">
+              Results are filtered using approved products in the
+              marketplace.
+            </p>
           </aside>
 
-          {/* Products */}
-          <div>
-            <div className="mb-7 flex items-center justify-between border-b border-[#DED7CA] pb-5">
-              <p className="text-[12px] text-[#77746B]">
-                Showing{" "}
-                <span className="font-semibold text-[#292821]">
-                  {filteredProducts.length}
-                </span>{" "}
-                approved products
+          {/* Product Results */}
+          <div className="min-w-0">
+            <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+              <p className="text-sm text-[#857a69]">
+                {loading
+                  ? "Loading products..."
+                  : `Showing ${products.length} of ${pagination.total} products`}
               </p>
 
-              <span className="hidden text-[10px] tracking-[0.16em] text-[#A58B65] sm:block">
-                MADE TO INSPIRE
-              </span>
+              <button
+                type="button"
+                onClick={resetFilters}
+                className="flex items-center gap-2 text-xs font-semibold text-[#a57b32] hover:underline"
+              >
+                <RefreshCw size={13} />
+                Reset filters
+              </button>
             </div>
 
             {/* Loading */}
             {loading && (
-              <div className="flex flex-col items-center justify-center border border-dashed border-[#D8CFC0] px-5 py-24 text-center">
-                <Loader2
-                  size={32}
-                  className="animate-spin text-[#A58B65]"
-                />
-                <p className="mt-5 text-sm text-[#77746B]">
-                  Loading products from PixelMart...
-                </p>
+              <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 xl:grid-cols-3">
+                {Array.from({ length: 6 }).map((_, index) => (
+                  <div
+                    key={index}
+                    className="overflow-hidden rounded-2xl border border-[#eee5d7] bg-white"
+                  >
+                    <div className="aspect-[4/3] animate-pulse bg-[#eee8dc]" />
+                    <div className="space-y-3 p-5">
+                      <div className="h-4 w-2/3 animate-pulse rounded bg-[#eee8dc]" />
+                      <div className="h-3 w-full animate-pulse rounded bg-[#eee8dc]" />
+                      <div className="h-5 w-1/3 animate-pulse rounded bg-[#eee8dc]" />
+                    </div>
+                  </div>
+                ))}
               </div>
             )}
 
             {/* Error */}
             {!loading && error && (
-              <div className="border border-dashed border-[#D8CFC0] px-5 py-20 text-center">
+              <div className="rounded-2xl border border-red-200 bg-red-50 p-8 text-center">
                 <AlertCircle
-                  size={32}
-                  className="mx-auto text-red-500"
+                  className="mx-auto mb-3 text-red-500"
+                  size={30}
                 />
 
-                <h3 className="mt-5 font-serif text-2xl">
-                  Could not load products.
+                <h3 className="font-bold text-red-800">
+                  Could not load products
                 </h3>
 
-                <p className="mx-auto mt-3 max-w-md text-[12px] leading-6 text-[#77746B]">
-                  {error}. Make sure your PixelMart backend is running on port
-                  5000.
-                </p>
+                <p className="mt-2 text-sm text-red-700">{error}</p>
 
                 <button
                   type="button"
-                  onClick={fetchProducts}
-                  className="mt-6 inline-flex items-center gap-2 bg-[#292821] px-6 py-3 text-[11px] text-white transition hover:bg-[#A58B65]"
+                  onClick={() => setRetryKey((key) => key + 1)}
+                  className="mt-5 rounded-lg bg-red-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-red-700"
                 >
-                  <RefreshCw size={14} />
                   Try again
                 </button>
               </div>
             )}
 
             {/* Empty */}
-            {!loading && !error && filteredProducts.length === 0 && (
-              <div className="border border-dashed border-[#D8CFC0] px-5 py-24 text-center">
-                <ShoppingBag
-                  size={30}
-                  className="mx-auto text-[#A58B65]"
+            {!loading && !error && products.length === 0 && (
+              <div className="rounded-2xl border border-dashed border-[#dfd1b9] bg-white px-6 py-16 text-center">
+                <Package
+                  size={42}
+                  className="mx-auto mb-4 text-[#b8a88d]"
                 />
 
-                <h3 className="mt-5 font-serif text-2xl">
-                  {products.length === 0
-                    ? "No products available yet."
-                    : "Nothing found just yet."}
-                </h3>
+                <h3 className="text-lg font-bold">No products found</h3>
 
-                <p className="mt-3 text-[12px] text-[#77746B]">
-                  {products.length === 0
-                    ? "Approved products from our creators will appear here."
-                    : "Try a different keyword or explore another category."}
+                <p className="mt-2 text-sm text-[#857a69]">
+                  Try changing your search or filters.
                 </p>
 
                 <button
                   type="button"
-                  onClick={() => {
-                    setSearch("");
-                    setActiveCategory("All Products");
-                  }}
-                  className="mt-6 bg-[#292821] px-6 py-3 text-[11px] text-white transition hover:bg-[#A58B65]"
+                  onClick={resetFilters}
+                  className="mt-5 rounded-xl bg-[#b58a3b] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#98712d]"
                 >
-                  Reset filters
+                  Clear Filters
                 </button>
               </div>
             )}
 
-            {/* Product Grid */}
-            {!loading && !error && filteredProducts.length > 0 && (
-              <div className="grid gap-x-7 gap-y-12 sm:grid-cols-2 xl:grid-cols-3">
-                {filteredProducts.map((product) => (
-                  <article key={product._id} className="group">
-                    <Link
-                      href={`/products/${product._id}`}
-                      className="relative block overflow-hidden bg-[#EAE5DC]"
+            {/* Products */}
+            {!loading && !error && products.length > 0 && (
+              <>
+                <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 xl:grid-cols-3">
+                  {products.map((product) => (
+                    <article
+                      key={product._id}
+                      className="group overflow-hidden rounded-2xl border border-[#e8ddca] bg-white transition duration-300 hover:-translate-y-1 hover:shadow-xl"
                     >
-                      <div className="aspect-[4/4.4] overflow-hidden">
-                        {product.thumbnail ? (
-                          <img
-                            src={product.thumbnail}
-                            alt={product.title}
-                            loading="lazy"
-                            className="h-full w-full object-cover transition duration-700 ease-out group-hover:scale-105"
-                          />
-                        ) : (
-                          <div className="flex h-full items-center justify-center text-[#A58B65]">
-                            <ShoppingBag size={42} />
+                      <Link
+                        href={`/products/${product._id}`}
+                        className="block"
+                      >
+                        <div className="relative aspect-[4/3] overflow-hidden bg-[#f0e9dc]">
+                          {product.thumbnail ? (
+                            <img
+                              src={product.thumbnail}
+                              alt={product.title}
+                              loading="lazy"
+                              className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
+                            />
+                          ) : (
+                            <div className="flex h-full items-center justify-center">
+                              <Package
+                                size={45}
+                                className="text-[#b8a88d]"
+                              />
+                            </div>
+                          )}
+
+                          {product.isFeatured && (
+                            <span className="absolute left-3 top-3 rounded-full bg-[#b58a3b] px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-white">
+                              Featured
+                            </span>
+                          )}
+
+                          <span className="absolute bottom-3 left-3 rounded-lg bg-white/95 px-3 py-1.5 text-xs font-semibold text-[#776d5d]">
+                            {product.category}
+                          </span>
+                        </div>
+                      </Link>
+
+                      <div className="p-5">
+                        <div className="mb-3 flex items-center justify-between gap-2">
+                          <span className="text-xs text-[#9a8d78]">
+                            {product.totalSales ?? 0} sales
+                          </span>
+
+                          <div className="flex shrink-0 items-center gap-1 text-xs font-semibold text-[#a57b32]">
+                            {product.reviewCount && product.reviewCount > 0 ? (
+                              <>
+                                <Star size={14} fill="currentColor" />
+                                {(product.averageRating ?? 0).toFixed(1)}
+                                <span className="font-normal text-[#9a8d78]">
+                                  ({product.reviewCount})
+                                </span>
+                              </>
+                            ) : (
+                              <span className="font-normal text-[#9a8d78]">
+                                No reviews yet
+                              </span>
+                            )}
                           </div>
-                        )}
-                      </div>
-
-                      {product.isFeatured && (
-                        <span className="absolute left-4 top-4 bg-[#F8F6F1] px-3 py-2 text-[9px] font-semibold tracking-[0.13em]">
-                          FEATURED
-                        </span>
-                      )}
-
-                      <span className="absolute bottom-4 right-4 flex h-11 w-11 items-center justify-center bg-[#F8F6F1] transition group-hover:bg-[#292821] group-hover:text-white">
-                        <ArrowUpRight size={18} />
-                      </span>
-                    </Link>
-
-                    <div className="pt-5">
-                      <div className="flex items-center justify-between gap-2">
-                        <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#A58B65]">
-                          {product.category}
-                        </p>
-
-                        <p className="text-[10px] text-[#77746B]">
-                          {product.reviewCount > 0 &&
-                          product.averageRating > 0
-                            ? `★ ${product.averageRating.toFixed(1)}`
-                            : "New product"}
-                        </p>
-                      </div>
-
-                      <div className="mt-3 flex items-start justify-between gap-3">
-                        <div className="min-w-0">
-                          <Link href={`/products/${product._id}`}>
-                            <h3 className="font-serif text-[21px] leading-tight transition group-hover:text-[#A58B65]">
-                              {product.title}
-                            </h3>
-                          </Link>
-
-                          <p className="mt-2 text-[11px] text-[#77746B]">
-                            Independent creator
-                          </p>
                         </div>
 
-                        <p className="shrink-0 text-[15px] font-semibold">
-                          ${product.price.toFixed(2)}
-                        </p>
-                      </div>
-
-                      <p className="mt-3 line-clamp-2 text-[11px] leading-6 text-[#898478]">
-                        {product.description}
-                      </p>
-
-                      <div className="mt-4 flex items-center justify-between border-t border-[#E9E4DA] pt-4">
-                        <span className="text-[10px] text-[#77746B]">
-                          {product.totalSales} purchases
-                        </span>
-
-                        <Link
-                          href={`/products/${product._id}`}
-                          className="flex items-center gap-2 text-[10px] font-semibold tracking-wide transition hover:text-[#A58B65]"
-                        >
-                          VIEW DETAILS <ArrowUpRight size={14} />
+                        <Link href={`/products/${product._id}`}>
+                          <h3 className="line-clamp-1 text-lg font-bold transition group-hover:text-[#a57b32]">
+                            {product.title}
+                          </h3>
                         </Link>
-                      </div>
 
-                      <button
-                        type="button"
-                        onClick={() => handleAddToCart(product)}
-                        className={`mt-4 flex w-full items-center justify-center gap-2 border px-4 py-3 text-[11px] font-semibold transition ${
-                          addedProduct === product._id
-                            ? "border-[#A58B65] bg-[#A58B65] text-white"
-                            : "border-[#292821] hover:bg-[#292821] hover:text-white"
-                        }`}
-                      >
-                        {addedProduct === product._id ? (
-                          <>
-                            <Check size={15} />
-                            ADDED TO CART
-                          </>
-                        ) : (
-                          <>
-                            <ShoppingBag size={15} />
-                            ADD TO CART
-                          </>
+                        <p className="mt-2 line-clamp-2 min-h-10 text-sm leading-5 text-[#857a69]">
+                          {product.description}
+                        </p>
+
+                        {product.tags && product.tags.length > 0 && (
+                          <div className="mt-3 flex flex-wrap gap-1.5">
+                            {product.tags.slice(0, 3).map((tag) => (
+                              <span
+                                key={tag}
+                                className="rounded-md bg-[#fff5df] px-2 py-1 text-[10px] font-medium text-[#92713b]"
+                              >
+                                #{tag}
+                              </span>
+                            ))}
+                          </div>
                         )}
-                      </button>
-                    </div>
-                  </article>
-                ))}
-              </div>
+
+                        <div className="mt-5 flex items-center justify-between border-t border-[#eee5d7] pt-4">
+                          <div>
+                            <p className="text-lg font-bold text-[#a57b32]">
+                              {formatPrice(product.price)}
+                            </p>
+
+                            {product.compareAtPrice !== undefined &&
+                              product.compareAtPrice > product.price && (
+                                <p className="text-xs text-[#a99f8e] line-through">
+                                  {formatPrice(product.compareAtPrice)}
+                                </p>
+                              )}
+                          </div>
+
+                          <Link
+                            href={`/products/${product._id}`}
+                            className="inline-flex items-center gap-2 rounded-xl bg-[#29251f] px-4 py-3 text-xs font-semibold text-white transition hover:bg-[#a57b32]"
+                          >
+                            View Details
+                            <ShoppingBag size={14} />
+                          </Link>
+                        </div>
+                      </div>
+                    </article>
+                  ))}
+                </div>
+
+                {/* Pagination */}
+                {pagination.totalPages > 1 && (
+                  <div className="mt-10 flex flex-wrap items-center justify-center gap-2">
+                    <button
+                      type="button"
+                      disabled={page <= 1}
+                      onClick={() => handlePageChange(page - 1)}
+                      className="flex items-center gap-2 rounded-xl border border-[#e5d9c3] bg-white px-4 py-3 text-sm font-semibold transition hover:border-[#b58a3b] disabled:cursor-not-allowed disabled:opacity-40"
+                    >
+                      <ChevronLeft size={17} />
+                      Previous
+                    </button>
+
+                    {pageNumbers.map((number, index) => (
+                      <span key={number} className="contents">
+                        {index > 0 &&
+                          number - pageNumbers[index - 1] > 1 && (
+                            <span className="px-1 text-[#9a8d78]">
+                              ...
+                            </span>
+                          )}
+
+                        <button
+                          type="button"
+                          onClick={() => handlePageChange(number)}
+                          aria-current={
+                            page === number ? "page" : undefined
+                          }
+                          className={`h-11 min-w-11 rounded-xl px-3 text-sm font-semibold transition ${
+                            page === number
+                              ? "bg-[#b58a3b] text-white"
+                              : "border border-[#e5d9c3] bg-white hover:border-[#b58a3b]"
+                          }`}
+                        >
+                          {number}
+                        </button>
+                      </span>
+                    ))}
+
+                    <button
+                      type="button"
+                      disabled={page >= pagination.totalPages}
+                      onClick={() => handlePageChange(page + 1)}
+                      className="flex items-center gap-2 rounded-xl border border-[#e5d9c3] bg-white px-4 py-3 text-sm font-semibold transition hover:border-[#b58a3b] disabled:cursor-not-allowed disabled:opacity-40"
+                    >
+                      Next
+                      <ChevronRight size={17} />
+                    </button>
+                  </div>
+                )}
+
+                <p className="mt-4 text-center text-xs text-[#9a8d78]">
+                  Page {pagination.page} of {pagination.totalPages}
+                </p>
+              </>
             )}
           </div>
         </div>
       </section>
-
-      {/* Editorial CTA */}
-      <section className="bg-[#292821] px-6 py-20 text-center text-white lg:py-24">
-        <p className="text-[10px] font-semibold tracking-[0.25em] text-[#C5AD87]">
-          FOR THE INDEPENDENT CREATIVE
-        </p>
-
-        <h2 className="mx-auto mt-5 max-w-2xl font-serif text-4xl leading-tight sm:text-5xl">
-          Have something beautiful to share?
-        </h2>
-
-        <p className="mx-auto mt-5 max-w-md text-[12px] leading-7 text-white/55">
-          Turn your creative work into something the world can discover.
-        </p>
-
-        <Link
-          href="/become-seller"
-          className="mt-8 inline-flex items-center gap-3 bg-[#C5AD87] px-7 py-4 text-[11px] font-semibold text-[#292821] transition hover:bg-white"
-        >
-          START SELLING <ArrowUpRight size={16} />
-        </Link>
-      </section>
-
-      {/* Footer */}
-      <footer className="border-t border-[#E9E4DA] bg-[#F1EDE4] px-6 py-10">
-        <div className="mx-auto flex max-w-[1440px] flex-col justify-between gap-5 sm:flex-row sm:items-center lg:px-6">
-          <Link href="/" className="font-serif text-2xl font-semibold">
-            pixelmart<span className="text-[#A58B65]">.</span>
-          </Link>
-
-          <p className="text-[11px] text-[#77746B]">
-            © 2026 PixelMart. Thoughtfully made for creators.
-          </p>
-
-          <div className="flex gap-6 text-[11px] text-[#77746B]">
-            <Link href="/privacy">Privacy</Link>
-            <Link href="/terms">Terms</Link>
-            <Link href="/contact">Contact</Link>
-          </div>
-        </div>
-      </footer>
     </main>
   );
 }
