@@ -9,6 +9,10 @@ import {
   Cookie,
   UserCheck,
   Mail,
+  CreditCard,
+  FileDown,
+  Globe,
+  Server,
 } from "lucide-react";
 
 const sections = [
@@ -17,56 +21,84 @@ const sections = [
     title: "Information We Collect",
     icon: Database,
     content:
-      "When you create an account or use PixelMart, we may collect information such as your name, email address, account details, profile information, and transaction-related information. Sellers may also provide store details and product information.",
+      "When you use PixelMart, we may collect information you provide directly, including your name, email address, account details, profile information, and communications with our support team. We may also collect marketplace information such as products you publish, purchases you make, orders, and transaction-related records.",
   },
   {
     number: "02",
-    title: "How We Use Your Information",
+    title: "Account and Authentication Information",
     icon: UserCheck,
     content:
-      "We use collected information to provide and improve our marketplace services, manage user accounts, process purchases, support sellers, communicate important updates, prevent fraudulent activities, and maintain platform security.",
+      "PixelMart uses authentication services to manage account registration, login sessions, and account security. Depending on the authentication method you use, relevant account information such as your name, email address, and profile image may be processed. You are responsible for maintaining the confidentiality of your account credentials and notifying us if you suspect unauthorized access.",
   },
   {
     number: "03",
-    title: "Cookies and Similar Technologies",
-    icon: Cookie,
+    title: "How We Use Your Information",
+    icon: UserCheck,
     content:
-      "PixelMart may use cookies or similar technologies to maintain sessions, remember preferences, improve website functionality, and understand how visitors use the platform. You can manage cookies through your browser settings.",
+      "We use information to operate and improve PixelMart, create and manage user accounts, display marketplace products, process purchases, manage seller applications, provide customer support, communicate important service updates, prevent fraud, resolve disputes, and maintain platform security.",
   },
   {
     number: "04",
-    title: "Data Security",
-    icon: LockKeyhole,
+    title: "Payments and Transaction Information",
+    icon: CreditCard,
     content:
-      "We aim to protect personal information through appropriate technical and organizational security measures. However, no internet-based service or electronic storage method can guarantee absolute security.",
+      "When you purchase a digital product, transaction information such as the order reference, purchased items, amount, payment status, and relevant payment identifiers may be stored by PixelMart. Payments may be processed by third-party payment providers such as Stripe. Payment providers handle payment information according to their own privacy policies and security practices. PixelMart does not intend to store complete payment card numbers or card security codes on its own servers.",
   },
   {
     number: "05",
-    title: "Third-party Services",
-    icon: Database,
+    title: "Digital Products and Downloads",
+    icon: FileDown,
     content:
-      "PixelMart may use third-party providers for authentication, payment processing, hosting, and other platform services. These providers may process relevant information according to their own privacy policies and applicable requirements.",
+      "When you purchase digital products, we may process information about your orders and product access to provide the services you purchased. Sellers may provide product descriptions, images, and downloadable files. Access to purchased digital content may depend on payment confirmation, product availability, and applicable marketplace policies.",
   },
   {
     number: "06",
-    title: "Your Privacy Rights",
-    icon: UserCheck,
+    title: "Cookies and Similar Technologies",
+    icon: Cookie,
     content:
-      "Depending on applicable laws, you may have rights to access, correct, update, or request deletion of your personal information. You may also contact us with questions about how your information is handled.",
+      "PixelMart may use cookies or similar technologies to maintain authentication sessions, remember preferences, support essential website functionality, and improve the user experience. You can manage cookies through your browser settings. Disabling certain cookies may affect some platform features or prevent parts of the website from functioning correctly.",
   },
   {
     number: "07",
-    title: "Data Retention",
-    icon: Database,
+    title: "Data Sharing and Third-party Services",
+    icon: Globe,
     content:
-      "We retain information for as long as reasonably necessary to provide our services, maintain transaction records, meet legal obligations, resolve disputes, and enforce our platform policies.",
+      "We may share relevant information with service providers that help operate PixelMart, including authentication, database hosting, file storage, website hosting, and payment processing providers. Information may also be disclosed when required by applicable law, to protect platform users, investigate suspected fraud, enforce marketplace policies, or resolve legal disputes. We do not describe this as a sale of personal information.",
   },
   {
     number: "08",
-    title: "Changes to This Policy",
+    title: "Data Security",
+    icon: LockKeyhole,
+    content:
+      "We aim to protect personal information through appropriate technical and organizational measures. These may include access controls, authentication, secure connections, and restricted access to relevant systems. However, no online service, internet transmission, or electronic storage method can guarantee absolute security.",
+  },
+  {
+    number: "09",
+    title: "Data Retention",
+    icon: Server,
+    content:
+      "We retain information for as long as reasonably necessary to provide marketplace services, maintain account records, process transactions, support customers, resolve disputes, enforce agreements, and meet applicable legal or administrative requirements. Different categories of information may be retained for different periods depending on their purpose.",
+  },
+  {
+    number: "10",
+    title: "Your Privacy Rights and Choices",
+    icon: UserCheck,
+    content:
+      "Depending on applicable laws, you may have the right to request access to, correction of, or deletion of personal information associated with your account. You may also update certain profile information through your account settings or contact our team with privacy-related questions. Some transaction or security records may need to be retained where legally permitted or required.",
+  },
+  {
+    number: "11",
+    title: "Children's Privacy",
     icon: ShieldCheck,
     content:
-      "We may update this Privacy Policy as PixelMart evolves. When changes are made, the revised policy will be published on this page with an updated effective date.",
+      "PixelMart is not intended for individuals who are not legally able to use the service under applicable laws. We do not knowingly seek to collect personal information from children in violation of applicable legal requirements. If you believe a child has provided personal information to us, please contact our team.",
+  },
+  {
+    number: "12",
+    title: "Changes to This Privacy Policy",
+    icon: ShieldCheck,
+    content:
+      "We may revise this Privacy Policy as PixelMart develops or as our services and legal requirements change. Updated versions will be published on this page. The effective date shown above will indicate when the current version was published. We encourage users to review this page periodically.",
   },
 ];
 
@@ -80,6 +112,7 @@ export default function PrivacyPage() {
             <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-charcoal text-lg font-bold text-white">
               P
             </div>
+
             <span className="font-serif text-2xl font-semibold text-charcoal">
               PixelMart
             </span>
@@ -89,12 +122,15 @@ export default function PrivacyPage() {
             <Link href="/" className="transition hover:text-charcoal">
               Home
             </Link>
+
             <Link href="/explore" className="transition hover:text-charcoal">
               Explore
             </Link>
+
             <Link href="/about" className="transition hover:text-charcoal">
               About
             </Link>
+
             <Link href="/contact" className="transition hover:text-charcoal">
               Contact
             </Link>
@@ -134,12 +170,12 @@ export default function PrivacyPage() {
 
           <p className="mt-7 max-w-2xl text-base leading-8 text-muted">
             We believe trust starts with transparency. This policy explains
-            what information PixelMart may collect, how it is used, and the
-            choices available to you.
+            what information PixelMart may collect, how it is used, how it is
+            protected, and the choices available to you.
           </p>
 
           <p className="mt-8 text-xs font-medium tracking-wider text-muted">
-            EFFECTIVE DATE: DECEMBER 16, 2026
+            EFFECTIVE DATE: DECEMBER 21, 2026
           </p>
         </div>
       </section>
@@ -154,22 +190,30 @@ export default function PrivacyPage() {
           <p className="mt-5 text-sm leading-8 text-muted">
             This Privacy Policy describes how PixelMart handles information
             when you visit our website, create an account, purchase digital
-            products, or interact with our marketplace. By using the platform,
-            you acknowledge that you have read this policy.
+            products, publish products as a seller, or interact with our
+            marketplace and support services.
           </p>
 
           <p className="mt-5 text-sm leading-8 text-muted">
-            PixelMart is designed to connect buyers and independent creators.
-            We aim to handle information responsibly and use it only for
-            legitimate marketplace purposes.
+            By using PixelMart, you acknowledge that you have had the
+            opportunity to review this policy. Where consent is required by
+            applicable law, we will seek it separately.
+          </p>
+
+          <p className="mt-5 text-sm leading-8 text-muted">
+            This policy should be read together with our Terms and Conditions
+            and any additional notices presented when using particular
+            services.
           </p>
         </div>
 
         <aside className="h-fit rounded-2xl border border-border bg-surface p-6">
           <ShieldCheck size={25} className="text-gold" />
+
           <h3 className="mt-4 font-serif text-xl text-charcoal">
             Our commitment
           </h3>
+
           <p className="mt-3 text-sm leading-7 text-muted">
             Respecting your information, communicating clearly, and
             maintaining a safer marketplace experience.
@@ -183,6 +227,7 @@ export default function PrivacyPage() {
           <p className="text-xs font-semibold tracking-[0.2em] text-gold">
             THE DETAILS
           </p>
+
           <h2 className="mt-3 font-serif text-3xl text-charcoal sm:text-4xl">
             Understanding our policy
           </h2>
@@ -201,6 +246,7 @@ export default function PrivacyPage() {
                   <span className="font-serif text-2xl text-gold">
                     {section.number}
                   </span>
+
                   <Icon size={20} className="text-muted sm:mt-4" />
                 </div>
 
@@ -208,6 +254,7 @@ export default function PrivacyPage() {
                   <h3 className="font-serif text-2xl text-charcoal">
                     {section.title}
                   </h3>
+
                   <p className="mt-4 text-sm leading-8 text-muted">
                     {section.content}
                   </p>
@@ -225,12 +272,15 @@ export default function PrivacyPage() {
             <p className="text-xs font-semibold tracking-[0.2em] text-[#C5A77D]">
               HAVE A QUESTION?
             </p>
+
             <h2 className="mt-4 font-serif text-3xl sm:text-4xl">
               Your privacy questions matter.
             </h2>
+
             <p className="mt-4 text-sm leading-7 text-white/60">
-              If you have questions about this policy or how your information
-              is handled, our team would be happy to hear from you.
+              If you have questions about this policy, your account
+              information, or how your information is handled, please contact
+              our support team.
             </p>
           </div>
 
@@ -256,12 +306,15 @@ export default function PrivacyPage() {
             <Link href="/about" className="transition hover:text-white">
               About
             </Link>
+
             <Link href="/contact" className="transition hover:text-white">
               Contact
             </Link>
+
             <Link href="/terms" className="transition hover:text-white">
               Terms
             </Link>
+
             <Link href="/privacy" className="text-[#C5A77D]">
               Privacy
             </Link>
