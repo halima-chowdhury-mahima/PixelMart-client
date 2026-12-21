@@ -5,12 +5,16 @@ import {
   Home,
   LockKeyhole,
   ShieldAlert,
+  ShoppingBag,
+  Store,
+  ShieldCheck,
 } from "lucide-react";
 
 export default function UnauthorizedPage() {
   return (
     <main className="flex min-h-screen items-center justify-center bg-cream px-4 py-12">
       <div className="w-full max-w-xl">
+        {/* Brand */}
         <div className="mb-8 text-center">
           <Link
             href="/"
@@ -18,11 +22,13 @@ export default function UnauthorizedPage() {
           >
             PixelMart<span className="text-gold">.</span>
           </Link>
+
           <p className="mt-2 text-sm text-muted">
             Digital goods, beautifully made.
           </p>
         </div>
 
+        {/* Unauthorized Card */}
         <div className="rounded-3xl border border-border bg-surface p-7 text-center shadow-sm sm:p-10">
           <div className="mx-auto flex h-20 w-20 items-center justify-center rounded-full bg-amber-50">
             <ShieldAlert className="h-10 w-10 text-amber-600" />
@@ -37,25 +43,71 @@ export default function UnauthorizedPage() {
           </h1>
 
           <p className="mx-auto mt-4 max-w-md text-sm leading-7 text-muted">
-            This page is restricted. Your account may not have the required
-            role or access permissions to view this content.
+            Sorry, your current account does not have the required
+            permissions to access this page. Please sign in with an
+            authorized account or return to the marketplace.
           </p>
 
+          {/* Security Information */}
           <div className="mt-8 rounded-2xl border border-border bg-cream p-5 text-left">
             <div className="flex items-start gap-3">
               <LockKeyhole className="mt-0.5 h-5 w-5 shrink-0 text-gold" />
+
               <div>
                 <p className="text-sm font-semibold text-charcoal">
                   Protected area
                 </p>
+
                 <p className="mt-1 text-xs leading-6 text-muted">
-                  PixelMart uses role-based access to protect buyer, seller,
-                  and admin features.
+                  PixelMart uses role-based access control to protect
+                  account-specific features and marketplace resources.
                 </p>
+              </div>
+            </div>
+
+            <div className="mt-5 space-y-4 border-t border-border pt-5">
+              <div className="flex items-center gap-3">
+                <ShoppingBag size={17} className="text-gold" />
+
+                <div>
+                  <p className="text-xs font-semibold text-charcoal">
+                    Buyer
+                  </p>
+                  <p className="text-xs text-muted">
+                    Access buyer account features and purchases.
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-3">
+                <Store size={17} className="text-gold" />
+
+                <div>
+                  <p className="text-xs font-semibold text-charcoal">
+                    Seller
+                  </p>
+                  <p className="text-xs text-muted">
+                    Manage approved seller features and products.
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-3">
+                <ShieldCheck size={17} className="text-gold" />
+
+                <div>
+                  <p className="text-xs font-semibold text-charcoal">
+                    Admin
+                  </p>
+                  <p className="text-xs text-muted">
+                    Access authorized marketplace administration tools.
+                  </p>
+                </div>
               </div>
             </div>
           </div>
 
+          {/* Actions */}
           <div className="mt-8 flex flex-col gap-3 sm:flex-row">
             <Link
               href="/login"
@@ -75,6 +127,7 @@ export default function UnauthorizedPage() {
           </div>
         </div>
 
+        {/* Explore Link */}
         <div className="mt-6 text-center">
           <Link
             href="/explore"
@@ -84,6 +137,11 @@ export default function UnauthorizedPage() {
             Continue exploring products
           </Link>
         </div>
+
+        {/* Footer */}
+        <p className="mt-10 text-center text-xs text-muted">
+          © 2026 PixelMart. All rights reserved.
+        </p>
       </div>
     </main>
   );
