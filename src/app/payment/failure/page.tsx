@@ -1,4 +1,9 @@
+
+"use client";
+
 import Link from "next/link";
+import { Suspense } from "react";
+import { useSearchParams } from "next/navigation";
 import {
   AlertCircle,
   ArrowLeft,
@@ -9,7 +14,10 @@ import {
   ShoppingBag,
 } from "lucide-react";
 
-export default function PaymentFailurePage() {
+function PaymentFailureContent() {
+  const searchParams = useSearchParams();
+  const orderId = searchParams.get("orderId");
+
   return (
     <main className="flex min-h-screen items-center justify-center bg-cream px-4 py-12">
       <div className="w-full max-w-xl">
@@ -20,6 +28,7 @@ export default function PaymentFailurePage() {
           >
             PixelMart<span className="text-gold">.</span>
           </Link>
+
           <p className="mt-2 text-sm text-muted">
             Digital goods, beautifully made.
           </p>
@@ -39,21 +48,52 @@ export default function PaymentFailurePage() {
           </h1>
 
           <p className="mx-auto mt-4 max-w-md text-sm leading-7 text-muted">
-            Your payment was not completed. This may happen because of
-            insufficient funds, incorrect payment details, or a temporary
-            payment provider issue.
+            Your payment attempt was not confirmed as successful.
+            This may happen because of insufficient funds, incorrect
+            payment details, or a temporary payment provider issue.
           </p>
+
+          {orderId && (
+            <div className="mt-6 rounded-xl border border-border bg-cream p-4 text-left">
+              <p className="text-xs text-muted">Order reference</p>
+              <p className="mt-1 break-all text-sm font-medium text-charcoal">
+                {orderId}
+              </p>
+            </div>
+          )}
 
           <div className="mt-8 rounded-2xl border border-border bg-cream p-5 text-left">
             <div className="flex items-start gap-3">
               <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-gold" />
+
               <div>
                 <p className="text-sm font-semibold text-charcoal">
                   Your payment security matters
                 </p>
+
                 <p className="mt-1 text-xs leading-6 text-muted">
-                  No successful payment has been confirmed for this attempt.
-                  Please check your payment provider before trying again.
+                  PixelMart confirms purchases only after receiving
+                  payment confirmation from the payment provider.
+                  If money was deducted, check your payment account
+                  before attempting another payment.
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <div className="mt-8 rounded-2xl bg-soft p-4 text-left">
+            <div className="flex items-start gap-3">
+              <RefreshCw className="mt-0.5 h-5 w-5 shrink-0 text-gold" />
+
+              <div>
+                <p className="text-sm font-semibold text-charcoal">
+                  Your cart is preserved
+                </p>
+
+                <p className="mt-1 text-xs leading-6 text-muted">
+                  Your selected products remain in your cart.
+                  You can return to checkout after checking your
+                  payment status.
                 </p>
               </div>
             </div>
@@ -98,5 +138,19 @@ export default function PaymentFailurePage() {
         </div>
       </div>
     </main>
+  );
+}
+
+export default function PaymentFailurePage() {
+  return (
+    <Suspense
+      fallback={
+        <main className="flex min-h-screen items-center justify-center bg-cream">
+          <p className="text-sm text-muted">Loading payment details...</p>
+        </main>
+      }
+    >
+      <PaymentFailureContent />
+    </Suspense>
   );
 }
