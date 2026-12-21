@@ -1,4 +1,3 @@
-
 import Link from "next/link";
 import {
   ArrowLeft,
@@ -12,6 +11,13 @@ import {
   ShieldCheck,
   Ban,
   Mail,
+  Download,
+  Scale,
+  AlertTriangle,
+  RefreshCcw,
+  LockKeyhole,
+  CircleDollarSign,
+  Gavel,
 } from "lucide-react";
 
 const sections = [
@@ -20,70 +26,147 @@ const sections = [
     title: "Acceptance of Terms",
     icon: FileText,
     content:
-      "By accessing or using PixelMart, you agree to follow these Terms and Conditions and applicable laws. If you do not agree with these terms, please do not use the platform.",
+      "By accessing, registering for, or using PixelMart, you agree to these Terms and Conditions and applicable laws. These terms apply to all visitors, buyers, sellers, and other users of the marketplace. If you do not agree, you must stop using the platform. Additional product-specific licenses and policies may apply to individual purchases.",
   },
   {
     number: "02",
-    title: "User Accounts",
+    title: "Eligibility and User Accounts",
     icon: UserCheck,
     content:
-      "Users must provide accurate information when creating an account and keep their login credentials secure. You are responsible for activities performed through your account. You must notify the platform if you suspect unauthorized access.",
+      "You must be legally able to enter into a binding agreement to use PixelMart. You agree to provide accurate, current, and complete information when creating an account and to keep that information updated. You are responsible for protecting your login credentials and for activity performed through your account. Do not share your credentials or attempt to access another user's account. Contact us if you suspect unauthorized access.",
   },
   {
     number: "03",
     title: "Buyer Responsibilities",
     icon: ShoppingBag,
     content:
-      "Buyers should review product descriptions, previews, compatibility information, and licensing details before purchasing. Purchased digital products must be used according to the applicable product license.",
+      "Buyers should carefully review product descriptions, previews, compatibility requirements, file formats, pricing, and license conditions before placing an order. You are responsible for checking whether a digital product meets your needs. You must use purchased products only within the permissions granted by the applicable product license. You may not redistribute, resell, share, or commercially exploit a product beyond the rights granted by its creator.",
   },
   {
     number: "04",
-    title: "Seller Responsibilities",
+    title: "Seller Applications and Approval",
     icon: Store,
     content:
-      "Sellers must provide accurate product descriptions, upload original or properly licensed content, and deliver products that match their listings. Seller access may require an application and approval by PixelMart administrators.",
+      "Users who want to sell on PixelMart may be required to submit a seller application. Seller access is subject to platform review and approval. Submitting an application does not guarantee acceptance. PixelMart may request additional information, reject an application, or restrict seller access when necessary to protect the marketplace and its users.",
   },
   {
     number: "05",
-    title: "Product Listings and Approval",
-    icon: FileText,
+    title: "Seller Responsibilities and Product Quality",
+    icon: ShieldCheck,
     content:
-      "Products submitted by sellers may be reviewed before publication. PixelMart reserves the right to reject, remove, or request changes to listings that violate platform policies, infringe intellectual property, or contain misleading information.",
+      "Sellers must provide accurate product titles, descriptions, prices, previews, categories, and other listing information. Sellers are responsible for ensuring that uploaded files are safe, functional, accurately described, and delivered in the condition represented by the listing. Sellers must not upload misleading, stolen, illegal, harmful, or unauthorized material. Sellers are responsible for maintaining the rights and permissions needed to distribute their products.",
   },
   {
     number: "06",
-    title: "Payments, Fees and Refunds",
-    icon: CreditCard,
+    title: "Product Review and Marketplace Moderation",
+    icon: FileText,
     content:
-      "Payments may be processed through supported third-party payment providers. PixelMart may charge a marketplace commission on eligible sales. Applicable prices, fees, and refund conditions should be displayed or communicated before a transaction is completed.",
+      "Products submitted by sellers may be reviewed before they become publicly available. PixelMart may approve, reject, hide, suspend, or remove listings that violate these terms, contain misleading information, create security risks, or infringe another person's rights. Product approval does not mean that PixelMart owns, creates, or guarantees the product. PixelMart may review listings and related activity to help maintain marketplace quality.",
   },
   {
     number: "07",
-    title: "Intellectual Property",
-    icon: Copyright,
+    title: "Pricing, Platform Commission and Seller Earnings",
+    icon: CircleDollarSign,
     content:
-      "Creators retain ownership of their original intellectual property unless otherwise agreed. By listing a product, sellers confirm that they have the necessary rights to distribute it and grant buyers the permissions described in the product license.",
+      "Product prices are displayed on the relevant listings and are payable according to the checkout information shown before an order is placed. Under the current marketplace commission model, 10% of an eligible product sale is allocated as the platform commission and 90% as the seller's share. The applicable order calculation, payment status, refunds, adjustments, and any other disclosed charges may affect the final amount. Sellers should review their dashboard and any applicable seller instructions for transaction information.",
   },
   {
     number: "08",
-    title: "Prohibited Activities",
-    icon: Ban,
+    title: "Payments and Payment Providers",
+    icon: CreditCard,
     content:
-      "Users must not upload stolen, illegal, harmful, deceptive, or infringing content; manipulate reviews or transactions; attempt unauthorized access; distribute malicious files; or misuse the marketplace.",
+      "Payments may be processed through third-party payment providers, including Stripe where available. By completing a purchase, you authorize the applicable payment provider to process the transaction using the payment method you select. Payment processing may be subject to the provider's own terms, privacy policy, verification procedures, and availability. PixelMart does not guarantee uninterrupted availability of third-party payment services. An order is not considered successfully paid merely because a checkout session has been initiated.",
   },
   {
     number: "09",
-    title: "Account Suspension and Termination",
-    icon: ShieldCheck,
+    title: "Digital Product Access and Downloads",
+    icon: Download,
     content:
-      "PixelMart may restrict, suspend, or terminate accounts that violate these terms or create risks for the marketplace or its users. Where appropriate, users may be contacted regarding relevant account actions.",
+      "PixelMart is a digital marketplace. Where a purchased product is made available for download or access, that access is subject to successful payment verification and the applicable product license. Buyers must not bypass access restrictions, share private download links without permission, or attempt to obtain products without completing the required purchase. Access may be temporarily unavailable due to technical issues, maintenance, security checks, or circumstances outside the platform's control.",
   },
   {
     number: "10",
+    title: "Refunds, Cancellations and Disputes",
+    icon: RefreshCcw,
+    content:
+      "Refund eligibility depends on the circumstances of the transaction, applicable consumer protection laws, the payment provider's rules, and any refund conditions disclosed by PixelMart or the seller. Because digital products may be delivered electronically, buyers should review product information before purchasing. Submitting a refund request does not guarantee approval. Payment disputes and chargebacks may require transaction evidence and may affect the related order or account while the matter is reviewed. Nothing in these terms removes rights that cannot legally be excluded.",
+  },
+  {
+    number: "11",
+    title: "Intellectual Property and Product Licenses",
+    icon: Copyright,
+    content:
+      "Sellers retain ownership of intellectual property they own or are authorized to distribute. By submitting a listing, a seller confirms that they have the necessary rights, permissions, and licenses to make the product available through PixelMart. Sellers grant PixelMart the limited permission needed to host, display, promote, and distribute listing materials for operating the marketplace. Buyers receive only the usage rights stated in the relevant product license. Purchasing a product does not automatically transfer its copyright or ownership to the buyer.",
+  },
+  {
+    number: "12",
+    title: "Copyright Complaints and Infringing Content",
+    icon: Gavel,
+    content:
+      "If you believe a product or listing infringes your copyright or other intellectual property rights, please contact PixelMart through the Contact page and provide enough information to identify the material and explain your claim. We may review complaints, request supporting information, restrict access to disputed content, or remove listings where appropriate. Sellers may be asked to respond to complaints and provide evidence of their distribution rights.",
+  },
+  {
+    number: "13",
+    title: "Prohibited Activities",
+    icon: Ban,
+    content:
+      "Users must not upload or distribute illegal, stolen, deceptive, harmful, malicious, or infringing content; manipulate reviews, orders, payments, or marketplace activity; use another person's account; attempt unauthorized access to platform systems; interfere with platform security; scrape or misuse data without authorization; or use PixelMart for fraud, harassment, or other unlawful activity. Attempts to exploit vulnerabilities or bypass payment and download restrictions are also prohibited.",
+  },
+  {
+    number: "14",
+    title: "Reviews, Feedback and User Content",
+    icon: UserCheck,
+    content:
+      "Users must ensure that reviews, feedback, and other submitted content are honest, relevant, and based on genuine experiences. Fake reviews, impersonation, abusive content, spam, and attempts to manipulate product ratings are prohibited. You retain rights to content you own, but you grant PixelMart permission to display and use submitted content as reasonably necessary to operate and improve the marketplace. We may remove content that violates these terms.",
+  },
+  {
+    number: "15",
+    title: "Privacy and Account Security",
+    icon: LockKeyhole,
+    content:
+      "PixelMart processes account, transaction, and usage information as described in its Privacy Policy. Users must not attempt to access personal information, payment information, or private files belonging to other users. We use authentication, access restrictions, and other reasonable measures to protect the platform, but no online service can guarantee absolute security. Please review our Privacy Policy for more information about data handling.",
+  },
+  {
+    number: "16",
+    title: "Suspension and Account Termination",
+    icon: AlertTriangle,
+    content:
+      "PixelMart may investigate suspected violations and may restrict, suspend, or terminate accounts, seller privileges, listings, or access to platform features when reasonably necessary to enforce these terms, protect users, comply with legal requirements, or address security risks. Where appropriate, we may notify the affected user. Suspension or termination does not automatically cancel outstanding legal or payment obligations.",
+  },
+  {
+    number: "17",
+    title: "Third-Party Services and External Links",
+    icon: ArrowUpRight,
+    content:
+      "PixelMart may rely on third-party services for authentication, payment processing, hosting, and other operational purposes. External websites and services are operated independently and may have their own terms, privacy practices, and availability. PixelMart is not responsible for the content or policies of independent third-party services. Users should review the relevant provider's terms before using those services.",
+  },
+  {
+    number: "18",
+    title: "Platform Availability and Disclaimer",
+    icon: ShieldCheck,
+    content:
+      "We aim to keep PixelMart available and functioning properly, but uninterrupted access is not guaranteed. Features may change, become temporarily unavailable, or require maintenance. Product descriptions and seller-provided materials are the responsibility of the relevant seller. To the extent permitted by applicable law, PixelMart does not guarantee that every listing, product, or third-party service will meet every user's expectations.",
+  },
+  {
+    number: "19",
+    title: "Limitation of Liability",
+    icon: Scale,
+    content:
+      "To the extent permitted by applicable law, PixelMart will not be responsible for indirect, incidental, special, or consequential losses arising from the use of the marketplace, third-party service interruptions, or user-generated product listings. Nothing in these terms excludes or limits liability where such exclusion or limitation is prohibited by law, including any rights that consumers cannot legally waive.",
+  },
+  {
+    number: "20",
     title: "Changes to These Terms",
     icon: FileText,
     content:
-      "These terms may be updated as the platform develops. Updated terms will be published on this page. Continued use of PixelMart after changes take effect indicates acceptance of the revised terms, where permitted by applicable law.",
+      "We may update these Terms and Conditions as PixelMart develops, its services change, or legal requirements evolve. Updated terms will be published on this page with a revised effective date where appropriate. Users should review this page periodically. Where applicable law requires notice or consent for a material change, we will follow those requirements.",
+  },
+  {
+    number: "21",
+    title: "Contact and Questions",
+    icon: Mail,
+    content:
+      "If you have questions about these terms, a product listing, a transaction, seller responsibilities, or a possible policy violation, please contact the PixelMart team through the Contact page. Include relevant order or listing information when it helps us understand your request. Do not include passwords or full payment card details in your message.",
   },
 ];
 
@@ -150,13 +233,13 @@ export default function TermsPage() {
           </h1>
 
           <p className="mt-7 max-w-2xl text-base leading-8 text-muted">
-            These terms explain the responsibilities and expectations for
-            everyone using PixelMart, whether you are discovering products,
-            making purchases, or sharing your own creations.
+            These terms explain the rights, responsibilities, and expectations
+            for everyone using PixelMart — whether you are exploring digital
+            products, making purchases, or selling your own creations.
           </p>
 
           <p className="mt-8 text-xs font-medium tracking-wider text-muted">
-            EFFECTIVE DATE: DECEMBER 16, 2026
+            EFFECTIVE DATE: DECEMBER 21, 2026
           </p>
         </div>
       </section>
@@ -170,15 +253,16 @@ export default function TermsPage() {
 
           <p className="mt-5 text-sm leading-8 text-muted">
             PixelMart connects independent creators with people looking for
-            useful digital products. These Terms and Conditions help establish
-            a fair and responsible experience for buyers, sellers, and the
-            platform.
+            useful digital products. These Terms and Conditions establish
+            expectations for buyers, sellers, and the platform so that
+            marketplace activity can take place responsibly.
           </p>
 
           <p className="mt-5 text-sm leading-8 text-muted">
             Please read these terms carefully before using our services.
-            Specific product licenses, payment conditions, and applicable
-            policies may also apply to individual transactions.
+            Individual products may have their own licenses, and transactions
+            may also be subject to payment-provider conditions and applicable
+            consumer protection laws.
           </p>
         </div>
 
@@ -194,8 +278,55 @@ export default function TermsPage() {
         </aside>
       </section>
 
+      {/* Important Marketplace Information */}
+      <section className="mx-auto max-w-5xl px-5 pb-8 sm:px-8">
+        <div className="rounded-2xl border border-border bg-surface p-6 sm:p-8">
+          <p className="text-xs font-semibold tracking-[0.2em] text-gold">
+            MARKETPLACE BASICS
+          </p>
+
+          <h2 className="mt-3 font-serif text-2xl text-charcoal">
+            Important things to know
+          </h2>
+
+          <div className="mt-6 grid gap-6 sm:grid-cols-3">
+            <div>
+              <ShoppingBag size={21} className="text-gold" />
+              <h3 className="mt-3 font-semibold text-charcoal">
+                Digital products
+              </h3>
+              <p className="mt-2 text-sm leading-7 text-muted">
+                Check product details and license conditions before purchasing.
+              </p>
+            </div>
+
+            <div>
+              <Store size={21} className="text-gold" />
+              <h3 className="mt-3 font-semibold text-charcoal">
+                Seller approval
+              </h3>
+              <p className="mt-2 text-sm leading-7 text-muted">
+                Seller access and product listings may be reviewed before
+                approval.
+              </p>
+            </div>
+
+            <div>
+              <CircleDollarSign size={21} className="text-gold" />
+              <h3 className="mt-3 font-semibold text-charcoal">
+                Marketplace commission
+              </h3>
+              <p className="mt-2 text-sm leading-7 text-muted">
+                The current eligible-sale split is 90% seller share and 10%
+                platform commission.
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+
       {/* Terms Sections */}
-      <section className="mx-auto max-w-5xl px-5 pb-20 sm:px-8">
+      <section className="mx-auto max-w-5xl px-5 pb-20 pt-12 sm:px-8">
         <div className="mb-10">
           <p className="text-xs font-semibold tracking-[0.2em] text-gold">
             THE DETAILS
@@ -203,6 +334,10 @@ export default function TermsPage() {
           <h2 className="mt-3 font-serif text-3xl text-charcoal sm:text-4xl">
             Our terms of service
           </h2>
+          <p className="mt-4 max-w-2xl text-sm leading-7 text-muted">
+            Please review each section to understand how purchases, selling,
+            payments, digital products, and marketplace responsibilities work.
+          </p>
         </div>
 
         <div className="divide-y divide-border border-y border-border">
@@ -248,8 +383,8 @@ export default function TermsPage() {
             </h2>
 
             <p className="mt-4 text-sm leading-7 text-white/60">
-              If you have questions about these terms or how PixelMart works,
-              get in touch with our team.
+              If you have questions about these terms, a product, a purchase,
+              or seller responsibilities, get in touch with our team.
             </p>
           </div>
 
