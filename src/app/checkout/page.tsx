@@ -9,14 +9,11 @@ import {
   CheckCircle2,
   CreditCard,
   LockKeyhole,
-  Mail,
-  MapPin,
   Package,
   ShieldCheck,
   ShoppingBag,
-  Tag,
-  User,
   Loader2,
+  AlertCircle,
 } from "lucide-react";
 import { toast } from "react-toastify";
 import { useCart } from "../context/CartContext";
@@ -24,13 +21,37 @@ import { authClient } from "@/lib/auth-client";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL?.replace(/\/$/, "");
 
+type ApiResponse<T> = {
+  success: boolean;
+  message?: string;
+  data?: T;
+};
+
+type CreateOrderResponse = {
+  _id: string;
+  total: number;
+  paymentStatus: string;
+  status: string;
+};
+
+type CheckoutSessionResponse = {
+  orderId: string;
+  sessionId: string;
+  checkoutUrl: string;
+};
+
+async function readApiResponse<T>(response: Response): Promise<ApiResponse<T>> {
+  const result: unknown = await response.json().catch(() => null);
+
+  if (!result || typeof result !== "object") {
+    throw new Error("The server returned an invalid response.");
+  }
+
+  return result as ApiResponse<T>;
+}
+
 export default function CheckoutPage() {
   const { items, subtotal, cartCount } = useCart();
-
-  const [name, setName] = useState("");
-  const [email, setEmail] = useState("");
-  const [country, setCountry] = useState("");
-  const [coupon, setCoupon] = useState("");
   const [loading, setLoading] = useState(false);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -44,24 +65,39 @@ export default function CheckoutPage() {
     }
 
     if (!API_URL) {
-      toast.error("API URL is not configured. Check your client environment.");
+      toast.error("API URL is not configured.");
+      return;
+    }
+
+    const invalidItem = items.some(
+      (item) =>
+        !item.id ||
+        !Number.isInteger(item.quantity) ||
+        item.quantity < 1 ||
+        item.quantity > 10
+    );
+
+    if (invalidItem) {
+      toast.error("Your cart contains an invalid product or quantity.");
       return;
     }
 
     setLoading(true);
 
     try {
-      // Get Better Auth JWT
       const tokenResult = await authClient.token();
       const token = tokenResult.data?.token;
 
       if (!token) {
-        toast.error("Please log in again to continue.");
-        setLoading(false);
+        toast.info("Please log in to continue checkout.");
+        window.location.assign(
+          `/login?callbackURL=${encodeURIComponent("/checkout")}`
+        );
         return;
       }
 
-      // Create order from actual cart products
+      // Step 1: Create an order.
+      // The backend fetches approved products and calculates real prices.
       const orderResponse = await fetch(`${API_URL}/api/orders`, {
         method: "POST",
         headers: {
@@ -77,21 +113,18 @@ export default function CheckoutPage() {
         }),
       });
 
-      const orderResult = await orderResponse.json();
+      const orderResult =
+        await readApiResponse<CreateOrderResponse>(orderResponse);
 
-      if (!orderResponse.ok || !orderResult.success) {
+      if (!orderResponse.ok || !orderResult.success || !orderResult.data?._id) {
         throw new Error(
           orderResult.message || "Unable to create your order."
         );
       }
 
-      const orderId = orderResult.data?._id;
+      const orderId = orderResult.data._id;
 
-      if (!orderId) {
-        throw new Error("Order created, but order ID was not returned.");
-      }
-
-      // Create Stripe Checkout Session
+      // Step 2: Create a Stripe Checkout Session.
       const paymentResponse = await fetch(
         `${API_URL}/api/payments/create-checkout-session`,
         {
@@ -104,24 +137,34 @@ export default function CheckoutPage() {
         }
       );
 
-      const paymentResult = await paymentResponse.json();
+      const paymentResult =
+        await readApiResponse<CheckoutSessionResponse>(paymentResponse);
 
-      if (!paymentResponse.ok || !paymentResult.success) {
+      if (
+        !paymentResponse.ok ||
+        !paymentResult.success ||
+        !paymentResult.data?.checkoutUrl
+      ) {
         throw new Error(
           paymentResult.message || "Unable to start Stripe payment."
         );
       }
 
-      const checkoutUrl = paymentResult.data?.checkoutUrl;
+      const checkoutUrl = paymentResult.data.checkoutUrl;
 
-      if (!checkoutUrl) {
-        throw new Error("Stripe Checkout URL was not returned.");
+      // Only redirect to a Stripe-hosted HTTPS checkout URL.
+      const stripeUrl = new URL(checkoutUrl);
+
+      if (
+        stripeUrl.protocol !== "https:" ||
+        !stripeUrl.hostname.endsWith("stripe.com")
+      ) {
+        throw new Error("The payment provider returned an invalid URL.");
       }
 
-      toast.success("Order created! Redirecting to secure payment...");
+      toast.success("Order created. Redirecting to secure payment...");
 
-      // Redirect to Stripe hosted checkout
-      window.location.assign(checkoutUrl);
+      window.location.assign(stripeUrl.toString());
     } catch (error) {
       console.error("Checkout error:", error);
 
@@ -133,15 +176,6 @@ export default function CheckoutPage() {
 
       setLoading(false);
     }
-  }
-
-  function handleApplyCoupon() {
-    if (!coupon.trim()) {
-      toast.info("Please enter a coupon code.");
-      return;
-    }
-
-    toast.info("Coupon validation is not connected yet.");
   }
 
   return (
@@ -157,7 +191,7 @@ export default function CheckoutPage() {
             </span>
           </Link>
 
-          <div className="flex items-center gap-2 text-xs text-muted sm:gap-3 sm:text-sm">
+          <div className="flex items-center gap-2 text-xs text-muted sm:text-sm">
             <LockKeyhole size={15} className="text-gold" />
             Secure Checkout
           </div>
@@ -183,7 +217,7 @@ export default function CheckoutPage() {
           </h1>
 
           <p className="mt-4 text-sm leading-7 text-muted">
-            Review your order and enter your details to continue.
+            Review your products and continue to secure payment.
           </p>
         </div>
 
@@ -193,75 +227,33 @@ export default function CheckoutPage() {
               <section className="rounded-2xl border border-border bg-surface p-6 sm:p-8">
                 <div className="mb-7 flex items-center gap-3">
                   <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-soft text-gold">
-                    <User size={20} />
+                    <ShieldCheck size={20} />
                   </div>
 
                   <div>
                     <h2 className="font-serif text-2xl text-charcoal">
-                      Contact information
+                      Buyer information
                     </h2>
                     <p className="mt-1 text-xs text-muted">
-                      Where should we send your order details?
+                      Your order will be associated with your signed-in account.
                     </p>
                   </div>
                 </div>
 
-                <div className="space-y-5">
-                  <div>
-                    <label htmlFor="name" className="mb-2 block text-sm font-medium text-charcoal">
-                      Full name
-                    </label>
-
-                    <div className="flex items-center gap-3 rounded-xl border border-border px-4 focus-within:border-gold">
-                      <User size={18} className="text-muted" />
-                      <input
-                        id="name"
-                        value={name}
-                        onChange={(event) => setName(event.target.value)}
-                        placeholder="Enter your full name"
-                        autoComplete="name"
-                        required
-                        className="w-full bg-transparent py-4 text-sm text-charcoal outline-none placeholder:text-muted/60"
-                      />
-                    </div>
-                  </div>
-
-                  <div>
-                    <label htmlFor="email" className="mb-2 block text-sm font-medium text-charcoal">
-                      Email address
-                    </label>
-
-                    <div className="flex items-center gap-3 rounded-xl border border-border px-4 focus-within:border-gold">
-                      <Mail size={18} className="text-muted" />
-                      <input
-                        id="email"
-                        type="email"
-                        value={email}
-                        onChange={(event) => setEmail(event.target.value)}
-                        placeholder="you@example.com"
-                        autoComplete="email"
-                        required
-                        className="w-full bg-transparent py-4 text-sm text-charcoal outline-none placeholder:text-muted/60"
-                      />
-                    </div>
-                  </div>
-
-                  <div>
-                    <label htmlFor="country" className="mb-2 block text-sm font-medium text-charcoal">
-                      Country
-                    </label>
-
-                    <div className="flex items-center gap-3 rounded-xl border border-border px-4 focus-within:border-gold">
-                      <MapPin size={18} className="text-muted" />
-                      <input
-                        id="country"
-                        value={country}
-                        onChange={(event) => setCountry(event.target.value)}
-                        placeholder="Enter your country"
-                        autoComplete="country-name"
-                        required
-                        className="w-full bg-transparent py-4 text-sm text-charcoal outline-none placeholder:text-muted/60"
-                      />
+                <div className="rounded-xl border border-border bg-cream p-5">
+                  <div className="flex items-start gap-3">
+                    <CheckCircle2
+                      size={20}
+                      className="mt-0.5 shrink-0 text-gold"
+                    />
+                    <div>
+                      <p className="text-sm font-semibold text-charcoal">
+                        Account-based checkout
+                      </p>
+                      <p className="mt-2 text-xs leading-6 text-muted">
+                        Sign in with your PixelMart Buyer account. Your order
+                        and payment status will be linked to that account.
+                      </p>
                     </div>
                   </div>
                 </div>
@@ -278,7 +270,7 @@ export default function CheckoutPage() {
                       Payment method
                     </h2>
                     <p className="mt-1 text-xs text-muted">
-                      Choose your available payment option.
+                      Secure online card payment.
                     </p>
                   </div>
                 </div>
@@ -294,7 +286,7 @@ export default function CheckoutPage() {
                         Stripe
                       </p>
                       <p className="mt-1 text-xs text-muted">
-                        Secure online card payment
+                        Secure hosted checkout
                       </p>
                     </div>
 
@@ -303,9 +295,23 @@ export default function CheckoutPage() {
                 </div>
 
                 <p className="mt-5 text-xs leading-6 text-muted">
-                  You will be redirected to Stripe&apos;s secure hosted checkout
-                  page. PixelMart does not collect or store your card details.
+                  You will be redirected to Stripe&apos;s secure checkout page.
+                  PixelMart does not collect or store your card details.
                 </p>
+              </section>
+
+              <section className="rounded-2xl border border-border bg-surface p-6 sm:p-8">
+                <div className="flex items-start gap-3">
+                  <AlertCircle
+                    size={19}
+                    className="mt-0.5 shrink-0 text-gold"
+                  />
+                  <p className="text-xs leading-6 text-muted">
+                    Product prices are recalculated by the server when your
+                    order is created. The displayed cart subtotal is an
+                    estimate until the server confirms the order total.
+                  </p>
+                </div>
               </section>
             </div>
 
@@ -371,38 +377,9 @@ export default function CheckoutPage() {
 
                 <div className="my-7 border-t border-border" />
 
-                <div>
-                  <label htmlFor="coupon" className="mb-2 block text-sm font-medium text-charcoal">
-                    Coupon code
-                  </label>
-
-                  <div className="flex gap-2">
-                    <div className="flex min-w-0 flex-1 items-center gap-2 rounded-xl border border-border px-3">
-                      <Tag size={16} className="shrink-0 text-muted" />
-                      <input
-                        id="coupon"
-                        value={coupon}
-                        onChange={(event) => setCoupon(event.target.value)}
-                        placeholder="Enter code"
-                        className="w-full min-w-0 bg-transparent py-3 text-sm text-charcoal outline-none placeholder:text-muted/60"
-                      />
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={handleApplyCoupon}
-                      className="rounded-xl border border-border px-4 text-sm font-semibold text-charcoal transition hover:bg-soft"
-                    >
-                      Apply
-                    </button>
-                  </div>
-                </div>
-
-                <div className="my-7 border-t border-border" />
-
                 <div className="space-y-4 text-sm">
                   <div className="flex justify-between text-muted">
-                    <span>Subtotal</span>
+                    <span>Subtotal (cart estimate)</span>
                     <span>${subtotal.toFixed(2)}</span>
                   </div>
 
@@ -411,10 +388,10 @@ export default function CheckoutPage() {
                     <span>Included</span>
                   </div>
 
-                  <div className="flex justify-between border-t border-border pt-5 text-base font-semibold text-charcoal">
-                    <span>Total</span>
-                    <span>${subtotal.toFixed(2)} USD</span>
-                  </div>
+                  <p className="text-xs leading-5 text-muted">
+                    Final amount will be confirmed by the server before
+                    payment.
+                  </p>
                 </div>
 
                 <button
@@ -442,10 +419,12 @@ export default function CheckoutPage() {
 
                 <div className="mt-5 rounded-xl bg-cream p-4">
                   <div className="flex items-start gap-3">
-                    <ShieldCheck size={19} className="mt-0.5 shrink-0 text-gold" />
-
+                    <ShieldCheck
+                      size={19}
+                      className="mt-0.5 shrink-0 text-gold"
+                    />
                     <p className="text-xs leading-6 text-muted">
-                      Digital products will be available through your account
+                      Digital products become available through your account
                       after successful payment processing.
                     </p>
                   </div>
@@ -466,7 +445,10 @@ export default function CheckoutPage() {
 
       <footer className="border-t border-border bg-surface px-5 py-7 sm:px-8">
         <div className="mx-auto flex max-w-7xl flex-col justify-between gap-3 text-xs text-muted sm:flex-row">
-          <Link href="/" className="font-serif text-lg font-semibold text-charcoal">
+          <Link
+            href="/"
+            className="font-serif text-lg font-semibold text-charcoal"
+          >
             PixelMart.
           </Link>
           <p>© 2026 PixelMart. All rights reserved.</p>
