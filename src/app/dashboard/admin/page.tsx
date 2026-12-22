@@ -964,7 +964,7 @@ export default function AdminDashboardPage() {
 
             {/* Footer */}
             <footer className="mt-10 flex flex-col justify-between gap-2 border-t border-[#E7DFD3] pt-5 pb-3 text-[11px] text-[#9A9285] sm:flex-row">
-              <p>© {new Date().getFullYear()} PixelMart. All rights reserved.</p>
+              <p>© 2026 PixelMart. All rights reserved.</p>
               <p className="flex items-center gap-1.5">
                 <ShieldCheck size={13} className="text-[#A58B65]" />
                 Admin workspace
