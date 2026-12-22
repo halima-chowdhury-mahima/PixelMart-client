@@ -18,11 +18,15 @@ import {
   Loader2,
   AlertCircle,
   RefreshCw,
+  Download,
 } from "lucide-react";
-import { useCart } from "../../context/CartContext";
 
-const API_URL =
-  process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000";
+import { useCart } from "../../context/CartContext";
+import { authClient } from "@/lib/auth-client";
+
+const API_URL = (
+  process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000"
+).replace(/\/+$/, "");
 
 interface Product {
   _id: string;
@@ -49,7 +53,16 @@ interface ProductResponse {
   data: Product;
 }
 
-export default function ProductDetailsPage({ id }: { id: string }) {
+interface DownloadResponse {
+  message?: string;
+  downloadUrl?: string;
+}
+
+export default function ProductDetailsPage({
+  id,
+}: {
+  id: string;
+}) {
   const { addToCart, cartCount } = useCart();
 
   const [product, setProduct] = useState<Product | null>(null);
@@ -57,6 +70,10 @@ export default function ProductDetailsPage({ id }: { id: string }) {
   const [error, setError] = useState("");
   const [quantity, setQuantity] = useState(1);
   const [added, setAdded] = useState(false);
+
+  const [downloadLoading, setDownloadLoading] = useState(false);
+  const [downloadMessage, setDownloadMessage] = useState("");
+  const [downloadError, setDownloadError] = useState("");
 
   useEffect(() => {
     const controller = new AbortController();
@@ -123,6 +140,57 @@ export default function ProductDetailsPage({ id }: { id: string }) {
     window.setTimeout(() => {
       setAdded(false);
     }, 1800);
+  };
+
+  const handleDownload = async () => {
+    if (!product || downloadLoading) return;
+
+    try {
+      setDownloadLoading(true);
+      setDownloadMessage("");
+      setDownloadError("");
+
+      // Get JWT from Better Auth
+      const tokenResult = await authClient.token();
+      const token = tokenResult.data?.token;
+
+      if (tokenResult.error || !token) {
+        throw new Error("Please sign in before downloading.");
+      }
+
+      // Ask backend to verify purchase and generate private R2 URL
+      const response = await fetch(
+        `${API_URL}/api/products/${encodeURIComponent(product._id)}/download`,
+        {
+          method: "GET",
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+          cache: "no-store",
+        }
+      );
+
+      const result: DownloadResponse = await response.json();
+
+      if (!response.ok || !result.downloadUrl) {
+        throw new Error(
+          result.message || "Unable to download this product."
+        );
+      }
+
+      setDownloadMessage("Your secure download link is ready.");
+
+      // Redirect to the temporary private download URL
+      window.location.assign(result.downloadUrl);
+    } catch (err) {
+      setDownloadError(
+        err instanceof Error
+          ? err.message
+          : "Download failed. Please try again."
+      );
+    } finally {
+      setDownloadLoading(false);
+    }
   };
 
   const discount =
@@ -457,6 +525,50 @@ export default function ProductDetailsPage({ id }: { id: string }) {
               <ShoppingCart size={16} />
               VIEW CART
             </Link>
+
+            {/* Secure Download */}
+            <div className="mt-7 border-t border-border pt-6">
+              <p className="text-[10px] font-semibold tracking-[0.18em] text-gold">
+                PURCHASED PRODUCT ACCESS
+              </p>
+
+              <p className="mt-3 text-xs leading-6 text-muted">
+                Already purchased this product? Verify your payment
+                and download your digital file securely.
+              </p>
+
+              <button
+                type="button"
+                onClick={handleDownload}
+                disabled={downloadLoading}
+                className="mt-5 flex w-full items-center justify-center gap-3 bg-charcoal px-6 py-5 text-xs font-semibold tracking-wide text-white transition hover:bg-gold disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {downloadLoading ? (
+                  <>
+                    <Loader2 size={17} className="animate-spin" />
+                    VERIFYING PURCHASE...
+                  </>
+                ) : (
+                  <>
+                    <Download size={17} />
+                    DOWNLOAD PURCHASED FILE
+                  </>
+                )}
+              </button>
+
+              {downloadMessage && (
+                <p className="mt-3 text-xs text-green-700">
+                  {downloadMessage}
+                </p>
+              )}
+
+              {downloadError && (
+                <p className="mt-3 flex items-start gap-2 text-xs leading-6 text-red-600">
+                  <AlertCircle size={16} className="mt-1 shrink-0" />
+                  {downloadError}
+                </p>
+              )}
+            </div>
 
             {/* Trust Information */}
             <div className="mt-7 space-y-4 border-t border-border pt-6">
