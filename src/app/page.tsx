@@ -259,7 +259,7 @@ export default function Home() {
   const featuredProducts = useMemo(() => {
     const featured = products.filter((product) => product.isFeatured);
 
-    return (featured.length > 0 ? featured : products).slice(0, 3);
+    return (featured.length > 0 ? featured : products).slice(0, 6);
   }, [products]);
 
   const totalProducts = products.length;
