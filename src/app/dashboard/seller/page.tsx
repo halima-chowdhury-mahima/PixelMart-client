@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useEffect, useState } from "react";
@@ -6,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import ProfileAvatar from "@/app/components/ProfileAvatar";
 import { authClient } from "@/lib/auth-client";
+
 import {
   AlertCircle,
   ArrowDownRight,
@@ -26,12 +26,14 @@ import {
   ShoppingBag,
   Star,
   Store,
+  TrendingUp,
   UserRound,
-  Wallet,
+  PieChart,
 } from "lucide-react";
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL;
+const API_URL = process.env.NEXT_PUBLIC_API_URL?.replace(/\/+$/, "");
 const SELLER_SHARE = 0.9;
+const PAGE_LIMIT = 50;
 
 type Product = {
   _id: string;
@@ -50,7 +52,7 @@ type Product = {
 type SellerOrderItem = {
   productId: string;
   title: string;
-  sellerId: string;
+  sellerId?: string;
   price: number;
   quantity: number;
 };
@@ -86,12 +88,15 @@ const formatCurrency = (amount: number) =>
   new Intl.NumberFormat("en-US", {
     style: "currency",
     currency: "USD",
+    maximumFractionDigits: 2,
   }).format(amount);
 
 const formatDate = (value: string) => {
   const date = new Date(value);
 
-  if (Number.isNaN(date.getTime())) return "Date unavailable";
+  if (Number.isNaN(date.getTime())) {
+    return "Date unavailable";
+  }
 
   return date.toLocaleDateString("en-US", {
     month: "short",
@@ -106,18 +111,28 @@ const getStatusStyle = (status: string) => {
     case "paid":
     case "completed":
       return "bg-green-50 text-green-700";
+
     case "pending":
       return "bg-amber-50 text-amber-700";
+
     case "rejected":
     case "failed":
     case "cancelled":
       return "bg-red-50 text-red-700";
+
     case "refunded":
       return "bg-gray-100 text-gray-600";
+
     default:
       return "bg-gray-100 text-gray-600";
   }
 };
+
+const getMonthKey = (date: Date) =>
+  `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
+
+const getMonthLabel = (date: Date) =>
+  date.toLocaleDateString("en-US", { month: "short" });
 
 export default function SellerDashboardPage() {
   const router = useRouter();
@@ -129,6 +144,19 @@ export default function SellerDashboardPage() {
   const [reloadKey, setReloadKey] = useState(0);
   const [signingOut, setSigningOut] = useState(false);
 
+  // Initialize the current date after hydration.
+  // This prevents unstable new Date() values during Next.js prerendering.
+  const [currentDate, setCurrentDate] = useState<Date | null>(null);
+
+  useEffect(() => {
+    const timeoutId = window.setTimeout(() => {
+      setCurrentDate(new Date());
+    }, 0);
+
+    return () => window.clearTimeout(timeoutId);
+  }, []);
+
+  // Load products and every page of historical seller orders.
   useEffect(() => {
     let cancelled = false;
 
@@ -156,61 +184,92 @@ export default function SellerDashboardPage() {
           "Content-Type": "application/json",
         };
 
-        const [productsResponse, ordersResponse] = await Promise.all([
-          fetch(`${API_URL}/api/products/seller/mine`, {
+        const productsResponse = await fetch(
+          `${API_URL}/api/products/seller/mine`,
+          {
             method: "GET",
             headers,
             cache: "no-store",
-          }),
-          fetch(`${API_URL}/api/orders/seller/mine?page=1&limit=10`, {
-            method: "GET",
-            headers,
-            cache: "no-store",
-          }),
-        ]);
+          },
+        );
 
-        if (
-          productsResponse.status === 401 ||
-          productsResponse.status === 403 ||
-          ordersResponse.status === 401 ||
-          ordersResponse.status === 403
-        ) {
-          if (productsResponse.status === 403 || ordersResponse.status === 403) {
-            throw new Error(
-              "Seller access is required. Please sign in with an approved Seller account.",
-            );
-          }
-
+        if (productsResponse.status === 401) {
           router.replace("/login");
           return;
         }
 
-        const [productsResult, ordersResult] = await Promise.all([
-          productsResponse.json() as Promise<ApiResponse<Product[]>>,
-          ordersResponse.json() as Promise<OrdersResponse>,
-        ]);
-
-        if (
-          !productsResponse.ok ||
-          !productsResult.success ||
-          !ordersResponse.ok ||
-          !ordersResult.success
-        ) {
+        if (productsResponse.status === 403) {
           throw new Error(
-            productsResult.message ||
-              ordersResult.message ||
-              "Unable to load seller dashboard data.",
+            "Seller access is required. Please sign in with an approved Seller account.",
           );
         }
 
-        if (!cancelled) {
-          setProducts(
-            Array.isArray(productsResult.data) ? productsResult.data : [],
+        const productsResult =
+          (await productsResponse.json()) as ApiResponse<Product[]>;
+
+        if (!productsResponse.ok || !productsResult.success) {
+          throw new Error(
+            productsResult.message || "Unable to load your products.",
+          );
+        }
+
+        const allOrders: SellerOrder[] = [];
+        let currentPage = 1;
+        let totalPages = 1;
+
+        // Fetch every page of seller orders.
+        do {
+          const ordersResponse = await fetch(
+            `${API_URL}/api/orders/seller/mine?page=${currentPage}&limit=${PAGE_LIMIT}`,
+            {
+              method: "GET",
+              headers,
+              cache: "no-store",
+            },
           );
 
-          setOrders(
-            Array.isArray(ordersResult.data) ? ordersResult.data : [],
+          if (ordersResponse.status === 401) {
+            router.replace("/login");
+            return;
+          }
+
+          if (ordersResponse.status === 403) {
+            throw new Error(
+              "Seller access is required to view your orders.",
+            );
+          }
+
+          const ordersResult =
+            (await ordersResponse.json()) as OrdersResponse;
+
+          if (!ordersResponse.ok || !ordersResult.success) {
+            throw new Error(
+              ordersResult.message || "Unable to load your orders.",
+            );
+          }
+
+          if (Array.isArray(ordersResult.data)) {
+            allOrders.push(...ordersResult.data);
+          }
+
+          totalPages = Math.max(
+            1,
+            ordersResult.pagination?.totalPages || 1,
           );
+
+          currentPage += 1;
+
+          if (cancelled) return;
+        } while (currentPage <= totalPages);
+
+        if (!cancelled) {
+          setProducts(
+            Array.isArray(productsResult.data)
+              ? productsResult.data
+              : [],
+          );
+
+          setOrders(allOrders);
         }
       } catch (err) {
         if (!cancelled) {
@@ -234,7 +293,7 @@ export default function SellerDashboardPage() {
     };
   }, [reloadKey, router]);
 
-  // Product statistics
+  // Product statistics.
   const approvedProducts = products.filter(
     (product) => product.status === "approved",
   );
@@ -243,22 +302,43 @@ export default function SellerDashboardPage() {
     (product) => product.status === "pending",
   );
 
-  // Only paid orders contribute to earnings and sales.
-  // Calculate the seller's share from their own order items.
-  const paidOrders = orders.filter(
+  const rejectedProducts = products.filter(
+    (product) => product.status === "rejected",
+  );
+
+  // Identify products belonging to this seller.
+  const productIds = new Set(products.map((product) => product._id));
+
+  const getSellerItems = (order: SellerOrder) =>
+    (order.items || []).filter((item) =>
+      productIds.has(String(item.productId)),
+    );
+
+  const sellerOrders = orders.filter(
+    (order) => getSellerItems(order).length > 0,
+  );
+
+  const paidOrders = sellerOrders.filter(
     (order) => order.paymentStatus === "paid",
   );
 
-  const sellerGrossSales = paidOrders.reduce((total, order) => {
-    const sellerItems = order.items.filter(
-      (item) =>
-        item.sellerId &&
-        products.some((product) => product._id === item.productId),
-    );
+  const pendingOrders = sellerOrders.filter(
+    (order) => order.paymentStatus === "pending",
+  );
 
+  const failedOrders = sellerOrders.filter(
+    (order) => order.paymentStatus === "failed",
+  );
+
+  const refundedOrders = sellerOrders.filter(
+    (order) => order.paymentStatus === "refunded",
+  );
+
+  // Historical revenue and sales.
+  const sellerGrossSales = paidOrders.reduce((total, order) => {
     return (
       total +
-      sellerItems.reduce(
+      getSellerItems(order).reduce(
         (sum, item) => sum + item.price * item.quantity,
         0,
       )
@@ -268,16 +348,18 @@ export default function SellerDashboardPage() {
   const sellerRevenue = sellerGrossSales * SELLER_SHARE;
 
   const totalSales = paidOrders.reduce((total, order) => {
-    const sellerItems = order.items.filter((item) =>
-      products.some((product) => product._id === item.productId),
-    );
-
     return (
       total +
-      sellerItems.reduce((sum, item) => sum + item.quantity, 0)
+      getSellerItems(order).reduce(
+        (sum, item) => sum + item.quantity,
+        0,
+      )
     );
   }, 0);
 
+  const totalPaidOrders = paidOrders.length;
+
+  // Reviews and rating.
   const totalReviews = products.reduce(
     (total, product) => total + (product.reviewCount || 0),
     0,
@@ -293,17 +375,283 @@ export default function SellerDashboardPage() {
   const storeRating =
     totalReviews > 0 ? weightedRating / totalReviews : 0;
 
+  // Monthly revenue: last six calendar months.
+  const monthlyRevenueData = currentDate
+    ? Array.from({ length: 6 }, (_, index) => {
+        const date = new Date(
+          currentDate.getFullYear(),
+          currentDate.getMonth() - (5 - index),
+          1,
+        );
+
+        const key = getMonthKey(date);
+
+        const gross = paidOrders.reduce((total, order) => {
+          const orderDate = new Date(order.createdAt);
+
+          if (
+            Number.isNaN(orderDate.getTime()) ||
+            getMonthKey(orderDate) !== key
+          ) {
+            return total;
+          }
+
+          return (
+            total +
+            getSellerItems(order).reduce(
+              (sum, item) => sum + item.price * item.quantity,
+              0,
+            )
+          );
+        }, 0);
+
+        return {
+          key,
+          month: getMonthLabel(date),
+          revenue: gross * SELLER_SHARE,
+        };
+      })
+    : [];
+
+  const monthlyMaxRevenue = Math.max(
+    1,
+    ...monthlyRevenueData.map((item) => item.revenue),
+  );
+
+  // Current month vs previous month growth.
+  const currentMonthKey = currentDate
+    ? getMonthKey(currentDate)
+    : "";
+
+  const previousMonthDate = currentDate
+    ? new Date(
+        currentDate.getFullYear(),
+        currentDate.getMonth() - 1,
+        1,
+      )
+    : null;
+
+  const previousMonthKey = previousMonthDate
+    ? getMonthKey(previousMonthDate)
+    : "";
+
+  const currentMonthRevenue =
+    monthlyRevenueData.find(
+      (item) => item.key === currentMonthKey,
+    )?.revenue || 0;
+
+  const previousMonthRevenue = previousMonthKey
+    ? paidOrders.reduce((total, order) => {
+        const orderDate = new Date(order.createdAt);
+
+        if (
+          Number.isNaN(orderDate.getTime()) ||
+          getMonthKey(orderDate) !== previousMonthKey
+        ) {
+          return total;
+        }
+
+        const gross = getSellerItems(order).reduce(
+          (sum, item) => sum + item.price * item.quantity,
+          0,
+        );
+
+        return total + gross * SELLER_SHARE;
+      }, 0)
+    : 0;
+
+  const growthPercentage =
+    previousMonthRevenue > 0
+      ? ((currentMonthRevenue - previousMonthRevenue) /
+          previousMonthRevenue) *
+        100
+      : null;
+
+  const growthLabel =
+    growthPercentage === null
+      ? currentMonthRevenue > 0
+        ? "New revenue"
+        : "Not available"
+      : `${growthPercentage > 0 ? "+" : ""}${growthPercentage.toFixed(1)}%`;
+
+  const growthIsPositive =
+    growthPercentage !== null
+      ? growthPercentage >= 0
+      : currentMonthRevenue > 0;
+
+  // Last seven days revenue.
+  const revenueChartData = currentDate
+    ? Array.from({ length: 7 }, (_, index) => {
+        const date = new Date(currentDate);
+
+        date.setHours(0, 0, 0, 0);
+        date.setDate(date.getDate() - (6 - index));
+
+        const dateKey = [
+          date.getFullYear(),
+          String(date.getMonth() + 1).padStart(2, "0"),
+          String(date.getDate()).padStart(2, "0"),
+        ].join("-");
+
+        const gross = paidOrders.reduce((total, order) => {
+          const orderDate = new Date(order.createdAt);
+
+          if (Number.isNaN(orderDate.getTime())) {
+            return total;
+          }
+
+          const orderDateKey = [
+            orderDate.getFullYear(),
+            String(orderDate.getMonth() + 1).padStart(2, "0"),
+            String(orderDate.getDate()).padStart(2, "0"),
+          ].join("-");
+
+          if (orderDateKey !== dateKey) {
+            return total;
+          }
+
+          return (
+            total +
+            getSellerItems(order).reduce(
+              (sum, item) => sum + item.price * item.quantity,
+              0,
+            )
+          );
+        }, 0);
+
+        return {
+          date: date.toLocaleDateString("en-US", {
+            weekday: "short",
+          }),
+          revenue: gross * SELLER_SHARE,
+        };
+      })
+    : [];
+
+  // Top-selling products from all historical paid orders.
+  const topSellingProducts = products
+    .map((product) => {
+      const sales = paidOrders.reduce((total, order) => {
+        const productSales = (order.items || [])
+          .filter(
+            (item) => String(item.productId) === String(product._id),
+          )
+          .reduce((sum, item) => sum + item.quantity, 0);
+
+        return total + productSales;
+      }, 0);
+
+      return {
+        id: product._id,
+        title: product.title,
+        sales,
+      };
+    })
+    .filter((product) => product.sales > 0)
+    .sort((a, b) => b.sales - a.sales)
+    .slice(0, 5);
+
+  const maxProductSales = Math.max(
+    1,
+    ...topSellingProducts.map((product) => product.sales),
+  );
+
+  // Product category distribution.
+  const categoryCounts = products.reduce<Record<string, number>>(
+    (counts, product) => {
+      const category = product.category?.trim() || "Uncategorized";
+      counts[category] = (counts[category] || 0) + 1;
+      return counts;
+    },
+    {},
+  );
+
+  const categoryData = Object.entries(categoryCounts)
+    .map(([name, count]) => ({
+      name,
+      count,
+      percentage:
+        products.length > 0 ? (count / products.length) * 100 : 0,
+    }))
+    .sort((a, b) => b.count - a.count);
+
+  const categoryColors = [
+    "#A58B65",
+    "#6D7B68",
+    "#B78C83",
+    "#8A91A5",
+    "#C6AD83",
+    "#737373",
+    "#B5A5C8",
+  ];
+
+  let categoryGradientPosition = 0;
+
+  const categoryGradient =
+    categoryData.length > 0
+      ? `conic-gradient(${categoryData
+          .map((item, index) => {
+            const start = categoryGradientPosition;
+            categoryGradientPosition += item.percentage;
+
+            return `${categoryColors[index % categoryColors.length]} ${start}% ${categoryGradientPosition}%`;
+          })
+          .join(", ")})`
+      : "#E7E0D4";
+
+  // Payment breakdown.
+  const paymentBreakdown = [
+    {
+      label: "Paid",
+      count: paidOrders.length,
+      dot: "bg-green-500",
+    },
+    {
+      label: "Pending",
+      count: pendingOrders.length,
+      dot: "bg-amber-500",
+    },
+    {
+      label: "Failed",
+      count: failedOrders.length,
+      dot: "bg-red-500",
+    },
+    {
+      label: "Refunded",
+      count: refundedOrders.length,
+      dot: "bg-gray-400",
+    },
+  ];
+
+  const maxRevenue = Math.max(
+    1,
+    ...revenueChartData.map((item) => item.revenue),
+  );
+
+  const chartPoints = revenueChartData
+    .map((item, index) => {
+      const x = 35 + index * (490 / 6);
+      const y = 155 - (item.revenue / maxRevenue) * 115;
+
+      return `${x},${y}`;
+    })
+    .join(" ");
+
+  const chartAreaPoints = chartPoints
+    ? `35,175 ${chartPoints} 525,175`
+    : "35,175 525,175";
+
   const stats = [
     {
       label: "Your Revenue",
       value: formatCurrency(sellerRevenue),
-      description: "90% share of paid product sales",
+      description: "90% share of all paid product sales",
       icon: CircleDollarSign,
     },
     {
       label: "Total Sales",
       value: totalSales.toString(),
-      description: "Units sold from paid orders",
+      description: "Units sold from all paid orders",
       icon: ShoppingBag,
     },
     {
@@ -351,11 +699,9 @@ export default function SellerDashboardPage() {
             <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-charcoal text-white">
               <Store size={19} />
             </div>
-
             <p className="mt-3 text-sm font-semibold text-charcoal">
               My Store
             </p>
-
             <p className="mt-1 text-[10px] uppercase tracking-wider text-muted">
               Seller workspace
             </p>
@@ -457,10 +803,7 @@ export default function SellerDashboardPage() {
                 />
               </button>
 
-              <ProfileAvatar
-                size={40}
-                className="border border-border"
-              />
+              <ProfileAvatar size={40} className="border border-border" />
             </div>
           </header>
 
@@ -521,14 +864,14 @@ export default function SellerDashboardPage() {
               </section>
             )}
 
-            {/* Stats */}
+            {/* Store performance */}
             <section>
               <div className="mb-5">
                 <h2 className="font-serif text-xl font-bold text-charcoal">
                   Store Performance
                 </h2>
                 <p className="mt-1 text-xs text-muted">
-                  Your actual product and paid-order activity.
+                  Your actual product and complete paid-order activity.
                 </p>
               </div>
 
@@ -539,7 +882,7 @@ export default function SellerDashboardPage() {
                   return (
                     <div
                       key={stat.label}
-                      className="rounded-2xl border border-border bg-surface p-5"
+                      className="rounded-2xl border border-border bg-surface p-5 transition hover:-translate-y-1 hover:shadow-lg"
                     >
                       <div className="flex items-center justify-between">
                         <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-cream text-gold">
@@ -578,12 +921,12 @@ export default function SellerDashboardPage() {
                       Earnings Overview
                     </h2>
                     <p className="mt-1 text-xs text-muted">
-                      Calculated from your own paid product items.
+                      Calculated from all your historical paid product items.
                     </p>
                   </div>
 
                   <span className="rounded-full bg-cream px-3 py-1.5 text-[10px] font-semibold text-muted">
-                    All loaded orders
+                    All-time records
                   </span>
                 </div>
 
@@ -619,8 +962,8 @@ export default function SellerDashboardPage() {
                 </div>
 
                 <p className="mt-2 text-[10px] leading-5 text-muted">
-                  Only paid orders are included. Pending, failed and refunded
-                  orders are excluded from these figures.
+                  All historical paid orders are included. Pending, failed,
+                  and refunded orders are excluded from revenue.
                 </p>
               </div>
 
@@ -629,16 +972,14 @@ export default function SellerDashboardPage() {
                   <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-white/70 text-gold">
                     <CircleDollarSign size={22} />
                   </div>
-
                   <h3 className="mt-5 font-serif text-2xl font-bold text-charcoal">
                     Keep creating.
                     <br />
                     Keep earning.
                   </h3>
-
                   <p className="mt-3 text-xs leading-6 text-muted">
-                    Your seller dashboard updates from your actual store
-                    products and order records.
+                    Your earnings and sales statistics are calculated using
+                    your complete order history.
                   </p>
                 </div>
 
@@ -649,6 +990,452 @@ export default function SellerDashboardPage() {
                   Seller resources
                   <ArrowRight size={15} />
                 </Link>
+              </div>
+            </section>
+
+            {/* Growth */}
+            <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+              <div className="rounded-2xl border border-border bg-surface p-5">
+                <div className="flex items-center justify-between">
+                  <p className="text-xs text-muted">Monthly Sales Growth</p>
+                  <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-cream text-gold">
+                    <TrendingUp size={19} />
+                  </div>
+                </div>
+
+                <div className="mt-4 flex items-center gap-2">
+                  <h3 className="font-serif text-3xl font-bold text-charcoal">
+                    {loading ? "—" : growthLabel}
+                  </h3>
+
+                  {!loading && growthPercentage !== null &&
+                    (growthIsPositive ? (
+                      <ArrowUpRight size={19} className="text-green-600" />
+                    ) : (
+                      <ArrowDownRight size={19} className="text-red-600" />
+                    ))}
+                </div>
+
+                <p className="mt-2 text-[11px] text-muted">
+                  Current month compared with previous month revenue.
+                </p>
+              </div>
+
+              <div className="rounded-2xl border border-border bg-surface p-5">
+                <div className="flex items-center justify-between">
+                  <p className="text-xs text-muted">Paid Orders</p>
+                  <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-cream text-gold">
+                    <ShoppingBag size={19} />
+                  </div>
+                </div>
+
+                <h3 className="mt-4 font-serif text-3xl font-bold text-charcoal">
+                  {loading ? "—" : totalPaidOrders}
+                </h3>
+                <p className="mt-2 text-[11px] text-muted">
+                  All-time paid orders containing your products.
+                </p>
+              </div>
+
+              <div className="rounded-2xl border border-border bg-surface p-5">
+                <div className="flex items-center justify-between">
+                  <p className="text-xs text-muted">Product Status</p>
+                  <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-cream text-gold">
+                    <CheckCircle2 size={19} />
+                  </div>
+                </div>
+
+                <h3 className="mt-4 font-serif text-3xl font-bold text-charcoal">
+                  {loading ? "—" : approvedProducts.length}
+                </h3>
+                <p className="mt-2 text-[11px] text-muted">
+                  {pendingProducts.length} pending · {rejectedProducts.length}{" "}
+                  rejected
+                </p>
+              </div>
+            </section>
+
+            {/* Analytics */}
+            <section className="space-y-5">
+              <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-end">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <BarChart3 size={19} className="text-gold" />
+                    <h2 className="font-serif text-xl font-bold text-charcoal">
+                      Store Analytics
+                    </h2>
+                  </div>
+                  <p className="mt-1 text-xs text-muted">
+                    Insights calculated from your complete order history.
+                  </p>
+                </div>
+
+                <span className="w-fit rounded-full border border-border bg-surface px-3 py-1.5 text-[10px] font-semibold text-muted">
+                  <CalendarDays size={12} className="mr-1 inline" />
+                  Historical data
+                </span>
+              </div>
+
+              {/* Seven day revenue and top products */}
+              <div className="grid gap-5 xl:grid-cols-3">
+                <div className="rounded-2xl border border-border bg-surface p-5 sm:p-6 xl:col-span-2">
+                  <div className="flex items-start justify-between">
+                    <div>
+                      <p className="text-xs font-medium text-muted">
+                        Revenue Trend
+                      </p>
+                      <h3 className="mt-2 font-serif text-2xl font-bold text-charcoal">
+                        {formatCurrency(
+                          revenueChartData.reduce(
+                            (sum, item) => sum + item.revenue,
+                            0,
+                          ),
+                        )}
+                      </h3>
+                      <p className="mt-1 text-[10px] text-muted">
+                        Seller earnings during the last seven days
+                      </p>
+                    </div>
+
+                    <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-cream text-gold">
+                      <TrendingUp size={19} />
+                    </div>
+                  </div>
+
+                  {loading || !currentDate ? (
+                    <div className="mt-7 flex h-48 items-center justify-center">
+                      <Loader2 className="animate-spin text-gold" size={24} />
+                    </div>
+                  ) : (
+                    <div className="mt-7">
+                      <svg
+                        viewBox="0 0 560 190"
+                        className="h-auto w-full overflow-visible"
+                        role="img"
+                        aria-label="Revenue trend for the last seven days"
+                      >
+                        <defs>
+                          <linearGradient
+                            id="revenueGradient"
+                            x1="0"
+                            x2="0"
+                            y1="0"
+                            y2="1"
+                          >
+                            <stop
+                              offset="0%"
+                              stopColor="#A58B65"
+                              stopOpacity="0.25"
+                            />
+                            <stop
+                              offset="100%"
+                              stopColor="#A58B65"
+                              stopOpacity="0"
+                            />
+                          </linearGradient>
+                        </defs>
+
+                        {[40, 80, 120, 160].map((y) => (
+                          <line
+                            key={y}
+                            x1="25"
+                            y1={y}
+                            x2="540"
+                            y2={y}
+                            stroke="#E7E0D4"
+                            strokeDasharray="4 5"
+                          />
+                        ))}
+
+                        <polygon
+                          points={chartAreaPoints}
+                          fill="url(#revenueGradient)"
+                        />
+
+                        <polyline
+                          points={chartPoints}
+                          fill="none"
+                          stroke="#A58B65"
+                          strokeWidth="3"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        />
+
+                        {revenueChartData.map((item, index) => {
+                          const x = 35 + index * (490 / 6);
+                          const y =
+                            155 - (item.revenue / maxRevenue) * 115;
+
+                          return (
+                            <circle
+                              key={`${item.date}-${index}`}
+                              cx={x}
+                              cy={y}
+                              r="4.5"
+                              fill="#FFFFFF"
+                              stroke="#A58B65"
+                              strokeWidth="3"
+                            />
+                          );
+                        })}
+                      </svg>
+
+                      <div className="mt-2 grid grid-cols-7">
+                        {revenueChartData.map((item, index) => (
+                          <div
+                            key={`${item.date}-${index}`}
+                            className="text-center text-[10px] text-muted"
+                          >
+                            {item.date}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {/* Top products */}
+                <div className="rounded-2xl border border-border bg-surface p-5 sm:p-6">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <p className="text-xs font-medium text-muted">
+                        Product Performance
+                      </p>
+                      <h3 className="mt-2 font-serif text-xl font-bold text-charcoal">
+                        Top Sellers
+                      </h3>
+                    </div>
+                    <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-cream text-gold">
+                      <Package size={19} />
+                    </div>
+                  </div>
+
+                  {loading ? (
+                    <div className="flex h-48 items-center justify-center">
+                      <Loader2 className="animate-spin text-gold" size={24} />
+                    </div>
+                  ) : topSellingProducts.length === 0 ? (
+                    <div className="py-12 text-center">
+                      <Package size={25} className="mx-auto text-gold" />
+                      <p className="mt-3 text-xs text-muted">
+                        No product sales yet.
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="mt-7 space-y-6">
+                      {topSellingProducts.map((product, index) => (
+                        <div key={product.id}>
+                          <div className="mb-2 flex items-center justify-between gap-3">
+                            <div className="flex min-w-0 items-center gap-2">
+                              <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-cream text-[10px] font-bold text-gold">
+                                {index + 1}
+                              </span>
+                              <span className="truncate text-xs font-semibold text-charcoal">
+                                {product.title}
+                              </span>
+                            </div>
+                            <span className="shrink-0 text-xs font-bold text-charcoal">
+                              {product.sales}
+                            </span>
+                          </div>
+
+                          <div className="h-2 overflow-hidden rounded-full bg-cream">
+                            <div
+                              className="h-full rounded-full bg-gold transition-all duration-700"
+                              style={{
+                                width: `${(product.sales / maxProductSales) * 100}%`,
+                              }}
+                            />
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  <p className="mt-5 text-[10px] text-muted">
+                    Units sold across all historical paid orders.
+                  </p>
+                </div>
+              </div>
+
+              {/* Monthly revenue chart */}
+              <div className="rounded-2xl border border-border bg-surface p-5 sm:p-6">
+                <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+                  <div>
+                    <h3 className="font-serif text-lg font-bold text-charcoal">
+                      Monthly Revenue
+                    </h3>
+                    <p className="mt-1 text-xs text-muted">
+                      Your earnings over the last six calendar months.
+                    </p>
+                  </div>
+                  <span className="rounded-full bg-cream px-3 py-1.5 text-[10px] font-semibold text-muted">
+                    90% seller share
+                  </span>
+                </div>
+
+                {loading || !currentDate ? (
+                  <div className="flex h-48 items-center justify-center">
+                    <Loader2 className="animate-spin text-gold" size={24} />
+                  </div>
+                ) : (
+                  <div className="mt-7 grid h-52 grid-cols-6 items-end gap-3 sm:gap-6">
+                    {monthlyRevenueData.map((item) => (
+                      <div
+                        key={item.key}
+                        className="flex h-full flex-col items-center justify-end gap-2"
+                      >
+                        <span className="text-center text-[9px] font-semibold text-charcoal sm:text-[10px]">
+                          {item.revenue > 0
+                            ? formatCurrency(item.revenue)
+                            : "—"}
+                        </span>
+
+                        <div className="flex h-36 w-full items-end justify-center rounded-t-lg bg-cream">
+                          <div
+                            className="w-full max-w-12 rounded-t-lg bg-gold transition-all duration-700"
+                            style={{
+                              height: `${Math.max(
+                                item.revenue > 0
+                                  ? 5
+                                  : 0,
+                                (item.revenue / monthlyMaxRevenue) * 100,
+                              )}%`,
+                            }}
+                            title={`${item.month}: ${formatCurrency(item.revenue)}`}
+                          />
+                        </div>
+
+                        <span className="text-[10px] font-medium text-muted">
+                          {item.month}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {/* Category donut chart */}
+              <div className="grid gap-5 xl:grid-cols-2">
+                <div className="rounded-2xl border border-border bg-surface p-5 sm:p-6">
+                  <div className="flex items-center gap-2">
+                    <PieChart size={19} className="text-gold" />
+                    <h3 className="font-serif text-lg font-bold text-charcoal">
+                      Product Category Distribution
+                    </h3>
+                  </div>
+                  <p className="mt-1 text-xs text-muted">
+                    How your product inventory is distributed by category.
+                  </p>
+
+                  {loading ? (
+                    <div className="flex h-56 items-center justify-center">
+                      <Loader2 className="animate-spin text-gold" size={24} />
+                    </div>
+                  ) : categoryData.length === 0 ? (
+                    <div className="py-14 text-center">
+                      <Package size={28} className="mx-auto text-gold" />
+                      <p className="mt-3 text-xs text-muted">
+                        Add products to see category distribution.
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="mt-7 flex flex-col items-center gap-7 sm:flex-row">
+                      <div
+                        className="relative h-44 w-44 shrink-0 rounded-full"
+                        style={{ background: categoryGradient }}
+                        role="img"
+                        aria-label="Product category distribution donut chart"
+                      >
+                        <div className="absolute inset-7 flex flex-col items-center justify-center rounded-full bg-surface">
+                          <span className="font-serif text-3xl font-bold text-charcoal">
+                            {products.length}
+                          </span>
+                          <span className="text-[10px] text-muted">
+                            Products
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="w-full space-y-3">
+                        {categoryData.map((item, index) => (
+                          <div
+                            key={item.name}
+                            className="flex items-center justify-between gap-3"
+                          >
+                            <div className="flex min-w-0 items-center gap-2">
+                              <span
+                                className="h-3 w-3 shrink-0 rounded-full"
+                                style={{
+                                  backgroundColor:
+                                    categoryColors[
+                                      index % categoryColors.length
+                                    ],
+                                }}
+                              />
+                              <span className="truncate text-xs text-charcoal">
+                                {item.name}
+                              </span>
+                            </div>
+                            <span className="shrink-0 text-xs font-semibold text-charcoal">
+                              {item.count} ({item.percentage.toFixed(0)}%)
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {/* Payment breakdown */}
+                <div className="rounded-2xl border border-border bg-surface p-5 sm:p-6">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <h3 className="font-serif text-lg font-bold text-charcoal">
+                        Order Payment Overview
+                      </h3>
+                      <p className="mt-1 text-xs text-muted">
+                        Payment status across your historical orders.
+                      </p>
+                    </div>
+                    <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-cream text-gold">
+                      <ShoppingBag size={19} />
+                    </div>
+                  </div>
+
+                  <div className="mt-6 grid gap-4 sm:grid-cols-2">
+                    {paymentBreakdown.map((item) => (
+                      <div
+                        key={item.label}
+                        className="rounded-xl bg-cream p-4"
+                      >
+                        <div className="flex items-center justify-between">
+                          <span className="text-xs text-muted">
+                            {item.label}
+                          </span>
+                          <span
+                            className={`h-2.5 w-2.5 rounded-full ${item.dot}`}
+                          />
+                        </div>
+                        <p className="mt-3 font-serif text-3xl font-bold text-charcoal">
+                          {loading ? "—" : item.count}
+                        </p>
+                        <p className="mt-1 text-[10px] text-muted">
+                          {item.count === 1 ? "Order" : "Orders"}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+
+                  <div className="mt-6 flex items-center justify-between border-t border-border pt-5">
+                    <span className="text-xs text-muted">
+                      Total orders containing your products
+                    </span>
+                    <span className="font-serif text-xl font-bold text-charcoal">
+                      {loading ? "—" : sellerOrders.length}
+                    </span>
+                  </div>
+                </div>
               </div>
             </section>
 
@@ -684,10 +1471,7 @@ export default function SellerDashboardPage() {
                   </div>
                 ) : products.length === 0 ? (
                   <div className="px-6 py-14 text-center">
-                    <Package
-                      size={30}
-                      className="mx-auto text-gold"
-                    />
+                    <Package size={30} className="mx-auto text-gold" />
                     <h3 className="mt-4 font-serif text-xl font-bold text-charcoal">
                       No products yet
                     </h3>
@@ -799,12 +1583,9 @@ export default function SellerDashboardPage() {
                     />
                     Loading your orders...
                   </div>
-                ) : orders.length === 0 ? (
+                ) : sellerOrders.length === 0 ? (
                   <div className="px-6 py-14 text-center">
-                    <ShoppingBag
-                      size={30}
-                      className="mx-auto text-gold"
-                    />
+                    <ShoppingBag size={30} className="mx-auto text-gold" />
                     <h3 className="mt-4 font-serif text-xl font-bold text-charcoal">
                       No orders yet
                     </h3>
@@ -819,18 +1600,16 @@ export default function SellerDashboardPage() {
                         <th className="px-5 py-4 font-semibold">Order ID</th>
                         <th className="px-5 py-4 font-semibold">Products</th>
                         <th className="px-5 py-4 font-semibold">Date</th>
-                        <th className="px-5 py-4 font-semibold">Order Total</th>
+                        <th className="px-5 py-4 font-semibold">
+                          Order Total
+                        </th>
                         <th className="px-5 py-4 font-semibold">Payment</th>
                       </tr>
                     </thead>
 
                     <tbody>
-                      {orders.map((order) => {
-                        const sellerItems = order.items.filter((item) =>
-                          products.some(
-                            (product) => product._id === item.productId,
-                          ),
-                        );
+                      {sellerOrders.slice(0, 10).map((order) => {
+                        const sellerItems = getSellerItems(order);
 
                         const sellerOrderTotal = sellerItems.reduce(
                           (total, item) =>
@@ -889,6 +1668,12 @@ export default function SellerDashboardPage() {
                   </table>
                 )}
               </div>
+
+              {!loading && sellerOrders.length > 10 && (
+                <p className="mt-3 text-right text-[11px] text-muted">
+                  Showing latest 10 of {sellerOrders.length} orders.
+                </p>
+              )}
             </section>
 
             {/* Bottom CTA */}
@@ -897,7 +1682,6 @@ export default function SellerDashboardPage() {
                 <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-cream text-gold">
                   <Clock size={20} />
                 </div>
-
                 <div>
                   <h3 className="text-sm font-semibold text-charcoal">
                     Need help with your store?

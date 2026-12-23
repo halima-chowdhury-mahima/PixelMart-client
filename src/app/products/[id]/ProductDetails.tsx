@@ -308,7 +308,7 @@ export default function ProductDetailsPage({
 
             <Link
               href="/login"
-              className="bg-charcoal px-5 py-3 text-xs text-white transition hover:bg-gold"
+              className="bg-gold px-5 py-3 text-xs text-white transition hover:bg-charcoal"
             >
               Sign in
               <ArrowUpRight className="ml-2 inline" size={14} />

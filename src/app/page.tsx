@@ -1,5 +1,6 @@
 "use client";
-
+import NotificationBell from "./components/NotificationBell";
+import AIRecommendations from "./components/AIRecommendations";
 import { useEffect, useMemo, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
@@ -315,21 +316,23 @@ export default function Home() {
           </div>
 
           <div className="hidden items-center gap-6 lg:flex">
-            <Link
-              href="/login"
-              className="text-[12px] font-medium transition hover:text-[#A58B65]"
-            >
-              Log in
-            </Link>
+  <NotificationBell />
 
-            <Link
-              href="/register"
-              className="bg-[#665e2b] px-6 py-3.5 text-[11px] font-medium text-white transition duration-300 hover:bg-[#A58B65]"
-            >
-              Get Started
-              <ArrowUpRight className="ml-2 inline" size={14} />
-            </Link>
-          </div>
+  <Link
+    href="/login"
+    className="text-[12px] font-medium transition hover:text-[#A58B65]"
+  >
+    Log in
+  </Link>
+
+  <Link
+    href="/register"
+    className="bg-[#665e2b] px-6 py-3.5 text-[11px] font-medium text-white transition duration-300 hover:bg-[#A58B65]"
+  >
+    Get Started
+    <ArrowUpRight className="ml-2 inline" size={14} />
+  </Link>
+</div>
 
           <button
             type="button"
@@ -845,6 +848,10 @@ export default function Home() {
           </div>
         )}
       </section>
+
+{/* AI Recommendations */}
+<AIRecommendations />
+
 
       {/* Why PixelMart */}
       <section className="bg-[#292821] px-6 py-20 text-white lg:px-12 lg:py-28">
