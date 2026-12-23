@@ -1,7 +1,7 @@
 
 "use client";
 
-import { FormEvent, useState } from "react";
+import { FormEvent, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Eye, EyeOff, ArrowRight, Loader2 } from "lucide-react";
@@ -10,12 +10,62 @@ import { authClient } from "@/lib/auth-client";
 
 export default function LoginPage() {
   const router = useRouter();
+  const oauthHandled = useRef(false);
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [googleLoading, setGoogleLoading] = useState(false);
   const [error, setError] = useState("");
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const googleStatus = params.get("google");
+
+    if (!googleStatus || oauthHandled.current) return;
+
+    oauthHandled.current = true;
+
+    if (googleStatus === "error") {
+      toast.error("Google sign-in failed. Please try again.");
+      router.replace("/login");
+      return;
+    }
+
+    if (googleStatus === "success") {
+      const verifyGoogleLogin = async () => {
+        try {
+          const result = await authClient.getSession();
+
+          if (result.error || !result.data?.user) {
+            toast.error("Unable to verify your Google login. Please try again.");
+            router.replace("/login");
+            return;
+          }
+
+          const role = result.data.user.role;
+
+          toast.success("Google login successful! Welcome to PixelMart.");
+
+          const dashboard =
+            role === "Admin"
+              ? "/dashboard/admin"
+              : role === "Seller"
+                ? "/dashboard/seller"
+                : "/dashboard/buyer";
+
+          router.replace(dashboard);
+          router.refresh();
+        } catch {
+          toast.error("Something went wrong during Google login.");
+          router.replace("/login");
+        }
+      };
+
+      void verifyGoogleLogin();
+    }
+  }, [router]);
 
   const showValidationError = (message: string) => {
     setError(message);
@@ -75,12 +125,32 @@ export default function LoginPage() {
     }
   };
 
+  const handleGoogleLogin = async () => {
+    setError("");
+
+    try {
+      setGoogleLoading(true);
+
+      await authClient.signIn.social({
+        provider: "google",
+        callbackURL: "/login?google=success",
+        errorCallbackURL: "/login?google=error",
+      });
+    } catch {
+      setGoogleLoading(false);
+      showValidationError("Unable to connect with Google. Please try again.");
+    }
+  };
+
   return (
     <main className="min-h-screen bg-[#F7F3EA] px-5 py-10">
       <div className="mx-auto flex min-h-[85vh] max-w-6xl items-center justify-center">
         <div className="grid w-full overflow-hidden rounded-2xl border border-[#E7E0D4] bg-white shadow-sm lg:grid-cols-2">
           <div className="flex flex-col justify-between bg-[#292821] p-8 text-white sm:p-12">
-            <Link href="/" className="font-serif text-3xl font-semibold tracking-tight">
+            <Link
+              href="/"
+              className="font-serif text-3xl font-semibold tracking-tight"
+            >
               PixelMart<span className="text-[#C9AA79]">.</span>
             </Link>
 
@@ -125,7 +195,11 @@ export default function LoginPage() {
                 Enter your details to access your PixelMart account.
               </p>
 
-              <form onSubmit={handleSubmit} noValidate className="mt-9 space-y-6">
+              <form
+                onSubmit={handleSubmit}
+                noValidate
+                className="mt-9 space-y-6"
+              >
                 <div>
                   <label
                     htmlFor="email"
@@ -190,7 +264,7 @@ export default function LoginPage() {
 
                 <button
                   type="submit"
-                  disabled={loading}
+                  disabled={loading || googleLoading}
                   className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#292821] px-5 py-4 text-sm font-medium text-white transition hover:bg-[#A58B65] disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   {loading ? (
@@ -206,6 +280,45 @@ export default function LoginPage() {
                   )}
                 </button>
               </form>
+
+              <div className="my-6 flex items-center gap-4">
+                <div className="h-px flex-1 bg-[#E7E0D4]" />
+                <span className="text-xs text-[#AAA398]">OR</span>
+                <div className="h-px flex-1 bg-[#E7E0D4]" />
+              </div>
+
+              <button
+                type="button"
+                onClick={handleGoogleLogin}
+                disabled={googleLoading || loading}
+                className="flex w-full items-center justify-center gap-3 rounded-lg border border-[#E7E0D4] bg-white px-5 py-3.5 text-sm font-medium text-[#25241F] transition hover:bg-[#F7F3EA] disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {googleLoading ? (
+                  <Loader2 size={19} className="animate-spin" />
+                ) : (
+                  <svg viewBox="0 0 48 48" className="h-5 w-5">
+                    <path
+                      fill="#EA4335"
+                      d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5Z"
+                      transform="translate(0 4)"
+                    />
+                    <path
+                      fill="#4285F4"
+                      d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.73 7.18l7.64 5.93c4.46-4.12 7.13-10.2 7.13-17.58Z"
+                    />
+                    <path
+                      fill="#FBBC05"
+                      d="M10.53 28.59A14.4 14.4 0 0 1 9.75 24c0-1.59.27-3.13.76-4.59l-7.98-6.19A23.9 23.9 0 0 0 0 24c0 3.87.93 7.52 2.56 10.78l7.97-6.19Z"
+                      transform="translate(0 4)"
+                    />
+                    <path
+                      fill="#34A853"
+                      d="M24 48c6.48 0 11.93-2.13 15.9-5.77l-7.64-5.93c-2.12 1.42-4.84 2.25-8.26 2.25-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48Z"
+                    />
+                  </svg>
+                )}
+                {googleLoading ? "Connecting to Google..." : "Continue with Google"}
+              </button>
 
               <p className="mt-8 text-center text-sm text-[#777167]">
                 Don&apos;t have an account?{" "}

@@ -1,7 +1,7 @@
 
 "use client";
 
-import { FormEvent, useState } from "react";
+import { FormEvent, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Eye, EyeOff, ArrowRight, Loader2 } from "lucide-react";
@@ -19,16 +19,45 @@ export default function RegisterPage() {
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [acceptedTerms, setAcceptedTerms] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [googleLoading, setGoogleLoading] = useState(false);
   const [error, setError] = useState("");
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+
+    if (params.get("google") === "error") {
+      toast.error("Google registration failed. Please try again.");
+      router.replace("/register");
+    }
+  }, [router]);
+
+  const showValidationError = (message: string) => {
+    setError(message);
+    toast.error(message);
+  };
+
+  const handleGoogleRegister = async () => {
+    setError("");
+
+    try {
+      setGoogleLoading(true);
+
+      await authClient.signIn.social({
+        provider: "google",
+        callbackURL: "/login?google=success",
+        errorCallbackURL: "/register?google=error",
+      });
+    } catch {
+      setGoogleLoading(false);
+      showValidationError(
+        "Unable to connect with Google. Please try again."
+      );
+    }
+  };
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setError("");
-
-    const showValidationError = (message: string) => {
-      setError(message);
-      toast.error(message);
-    };
 
     if (!name.trim() || !email.trim() || !password || !confirmPassword) {
       showValidationError("Please complete all required fields.");
@@ -71,8 +100,7 @@ export default function RegisterPage() {
           result.error.message ||
           "Unable to create your account. Please try again.";
 
-        setError(message);
-        toast.error(message);
+        showValidationError(message);
         return;
       }
 
@@ -83,9 +111,7 @@ export default function RegisterPage() {
         router.refresh();
       }, 1200);
     } catch {
-      const message = "Something went wrong. Please try again.";
-      setError(message);
-      toast.error(message);
+      showValidationError("Something went wrong. Please try again.");
     } finally {
       setLoading(false);
     }
@@ -300,7 +326,7 @@ export default function RegisterPage() {
 
                 <button
                   type="submit"
-                  disabled={loading}
+                  disabled={loading || googleLoading}
                   className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#292821] px-5 py-4 text-sm font-medium text-white transition hover:bg-[#A58B65] disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   {loading ? (
@@ -316,6 +342,47 @@ export default function RegisterPage() {
                   )}
                 </button>
               </form>
+
+              <div className="my-6 flex items-center gap-4">
+                <div className="h-px flex-1 bg-[#E7E0D4]" />
+                <span className="text-xs text-[#AAA398]">OR</span>
+                <div className="h-px flex-1 bg-[#E7E0D4]" />
+              </div>
+
+              <button
+                type="button"
+                onClick={handleGoogleRegister}
+                disabled={googleLoading || loading}
+                className="flex w-full items-center justify-center gap-3 rounded-lg border border-[#E7E0D4] bg-white px-5 py-3.5 text-sm font-medium text-[#25241F] transition hover:bg-[#F7F3EA] disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {googleLoading ? (
+                  <Loader2 size={19} className="animate-spin" />
+                ) : (
+                  <svg viewBox="0 0 48 48" className="h-5 w-5">
+                    <path
+                      fill="#EA4335"
+                      d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5Z"
+                      transform="translate(0 4)"
+                    />
+                    <path
+                      fill="#4285F4"
+                      d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.73 7.18l7.64 5.93c4.46-4.12 7.13-10.2 7.13-17.58Z"
+                    />
+                    <path
+                      fill="#FBBC05"
+                      d="M10.53 28.59A14.4 14.4 0 0 1 9.75 24c0-1.59.27-3.13.76-4.59l-7.98-6.19A23.9 23.9 0 0 0 0 24c0 3.87.93 7.52 2.56 10.78l7.97-6.19Z"
+                      transform="translate(0 4)"
+                    />
+                    <path
+                      fill="#34A853"
+                      d="M24 48c6.48 0 11.93-2.13 15.9-5.77l-7.64-5.93c-2.12 1.42-4.84 2.25-8.26 2.25-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48Z"
+                    />
+                  </svg>
+                )}
+                {googleLoading
+                  ? "Connecting to Google..."
+                  : "Continue with Google"}
+              </button>
 
               <p className="mt-7 text-center text-sm text-[#777167]">
                 Already have an account?{" "}
