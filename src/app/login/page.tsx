@@ -5,6 +5,7 @@ import { FormEvent, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Eye, EyeOff, ArrowRight, Loader2 } from "lucide-react";
+import { toast } from "react-toastify";
 import { authClient } from "@/lib/auth-client";
 
 export default function LoginPage() {
@@ -16,12 +17,24 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
+  const showValidationError = (message: string) => {
+    setError(message);
+    toast.error(message);
+  };
+
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setError("");
 
     if (!email.trim() || !password) {
-      setError("Please enter your email and password.");
+      showValidationError("Please enter your email and password.");
+      return;
+    }
+
+    const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+    if (!emailPattern.test(email.trim())) {
+      showValidationError("Please enter a valid email address.");
       return;
     }
 
@@ -34,23 +47,29 @@ export default function LoginPage() {
       });
 
       if (result.error) {
-        setError(result.error.message || "Invalid email or password.");
+        showValidationError(
+          result.error.message || "Invalid email or password."
+        );
         return;
       }
 
       const role = result.data?.user?.role;
 
-      if (role === "Admin") {
-        router.push("/dashboard/admin");
-      } else if (role === "Seller") {
-        router.push("/dashboard/seller");
-      } else {
-        router.push("/dashboard/buyer");
-      }
+      toast.success("Login successful! Welcome back to PixelMart.");
 
-      router.refresh();
+      const dashboard =
+        role === "Admin"
+          ? "/dashboard/admin"
+          : role === "Seller"
+            ? "/dashboard/seller"
+            : "/dashboard/buyer";
+
+      window.setTimeout(() => {
+        router.push(dashboard);
+        router.refresh();
+      }, 1000);
     } catch {
-      setError("Something went wrong. Please try again.");
+      showValidationError("Something went wrong. Please try again.");
     } finally {
       setLoading(false);
     }
@@ -61,10 +80,7 @@ export default function LoginPage() {
       <div className="mx-auto flex min-h-[85vh] max-w-6xl items-center justify-center">
         <div className="grid w-full overflow-hidden rounded-2xl border border-[#E7E0D4] bg-white shadow-sm lg:grid-cols-2">
           <div className="flex flex-col justify-between bg-[#292821] p-8 text-white sm:p-12">
-            <Link
-              href="/"
-              className="font-serif text-3xl font-semibold tracking-tight"
-            >
+            <Link href="/" className="font-serif text-3xl font-semibold tracking-tight">
               PixelMart<span className="text-[#C9AA79]">.</span>
             </Link>
 
@@ -109,7 +125,7 @@ export default function LoginPage() {
                 Enter your details to access your PixelMart account.
               </p>
 
-              <form onSubmit={handleSubmit} className="mt-9 space-y-6">
+              <form onSubmit={handleSubmit} noValidate className="mt-9 space-y-6">
                 <div>
                   <label
                     htmlFor="email"
@@ -158,11 +174,7 @@ export default function LoginPage() {
                       className="absolute right-4 top-1/2 -translate-y-1/2 text-[#777167]"
                       aria-label={showPassword ? "Hide password" : "Show password"}
                     >
-                      {showPassword ? (
-                        <EyeOff size={18} />
-                      ) : (
-                        <Eye size={18} />
-                      )}
+                      {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
                     </button>
                   </div>
                 </div>

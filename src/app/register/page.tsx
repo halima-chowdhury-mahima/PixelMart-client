@@ -5,6 +5,7 @@ import { FormEvent, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Eye, EyeOff, ArrowRight, Loader2 } from "lucide-react";
+import { toast } from "react-toastify";
 import { authClient } from "@/lib/auth-client";
 
 export default function RegisterPage() {
@@ -24,23 +25,35 @@ export default function RegisterPage() {
     event.preventDefault();
     setError("");
 
+    const showValidationError = (message: string) => {
+      setError(message);
+      toast.error(message);
+    };
+
     if (!name.trim() || !email.trim() || !password || !confirmPassword) {
-      setError("Please complete all required fields.");
+      showValidationError("Please complete all required fields.");
+      return;
+    }
+
+    const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+    if (!emailPattern.test(email.trim())) {
+      showValidationError("Please enter a valid email address.");
       return;
     }
 
     if (password.length < 8) {
-      setError("Password must contain at least 8 characters.");
+      showValidationError("Password must contain at least 8 characters.");
       return;
     }
 
     if (password !== confirmPassword) {
-      setError("Passwords do not match.");
+      showValidationError("Passwords do not match.");
       return;
     }
 
     if (!acceptedTerms) {
-      setError("Please accept the Terms and Privacy Policy.");
+      showValidationError("Please accept the Terms and Privacy Policy.");
       return;
     }
 
@@ -54,16 +67,25 @@ export default function RegisterPage() {
       });
 
       if (result.error) {
-        setError(
-          result.error.message || "Unable to create your account. Please try again."
-        );
+        const message =
+          result.error.message ||
+          "Unable to create your account. Please try again.";
+
+        setError(message);
+        toast.error(message);
         return;
       }
 
-      router.push("/dashboard/buyer");
-      router.refresh();
+      toast.success("Registration successful! Welcome to PixelMart.");
+
+      window.setTimeout(() => {
+        router.push("/dashboard/buyer");
+        router.refresh();
+      }, 1200);
     } catch {
-      setError("Something went wrong. Please try again.");
+      const message = "Something went wrong. Please try again.";
+      setError(message);
+      toast.error(message);
     } finally {
       setLoading(false);
     }
@@ -190,11 +212,7 @@ export default function RegisterPage() {
                       className="absolute right-4 top-1/2 -translate-y-1/2 text-[#777167]"
                       aria-label={showPassword ? "Hide password" : "Show password"}
                     >
-                      {showPassword ? (
-                        <EyeOff size={18} />
-                      ) : (
-                        <Eye size={18} />
-                      )}
+                      {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
                     </button>
                   </div>
                 </div>
