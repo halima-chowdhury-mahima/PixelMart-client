@@ -95,8 +95,7 @@ function StatCard({
   );
 }
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL;
-
+const API_URL = process.env.NEXT_PUBLIC_API_URL?.replace(/\/+$/, "");
 const statusStyles: Record<PaymentStatus, string> = {
   pending: "bg-amber-100 text-amber-700",
   paid: "bg-emerald-100 text-emerald-700",
@@ -141,14 +140,14 @@ export default function AdminPaymentsPage() {
     setError("");
 
     try {
-      const session = await authClient.getSession();
-      const token = session.data?.session?.token;
+      const tokenResult = await authClient.token();
+const token = tokenResult.data?.token;
 
-      if (!token) {
-        throw new Error(
-          "Authentication token পাওয়া যায়নি। আবার login করো.",
-        );
-      }
+if (!token) {
+  throw new Error(
+    "JWT token পাওয়া যায়নি। আবার login করে চেষ্টা করো.",
+  );
+}
 
       if (!API_URL) {
         throw new Error("API URL configuration পাওয়া যায়নি.");
