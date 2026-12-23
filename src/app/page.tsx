@@ -1,4 +1,6 @@
+
 "use client";
+
 import NotificationBell from "./components/NotificationBell";
 import AIRecommendations from "./components/AIRecommendations";
 import { useEffect, useMemo, useState } from "react";
@@ -29,8 +31,6 @@ import Link from "next/link";
 const API_URL = (
   process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000"
 ).replace(/\/+$/, "");
-
-
 
 const CURRENT_YEAR = 2026;
 
@@ -102,23 +102,23 @@ const benefits = [
   {
     number: "01",
     icon: ShieldCheck,
-    title: "A trusted marketplace",
+    title: "Secure purchases",
     description:
-      "Discover approved digital products in a marketplace built around quality and secure shopping.",
+      "Discover approved digital products and purchase through a secure checkout experience.",
   },
   {
     number: "02",
     icon: Download,
-    title: "Digital product access",
+    title: "Instant downloads",
     description:
-      "Access your purchased digital resources through your account after a successful payment.",
+      "Access your purchased digital resources through your account after successful payment.",
   },
   {
     number: "03",
     icon: Heart,
-    title: "Made for creators",
+    title: "Creator-friendly tools",
     description:
-      "A marketplace where independent creators can share their digital work with customers.",
+      "Independent creators can publish digital products, manage their listings and grow their business.",
   },
 ];
 
@@ -186,6 +186,7 @@ export default function Home() {
   const [error, setError] = useState("");
   const [retry, setRetry] = useState(0);
 
+  // Load approved marketplace products
   useEffect(() => {
     const controller = new AbortController();
 
@@ -234,6 +235,7 @@ export default function Home() {
     return () => controller.abort();
   }, [retry]);
 
+  // Dynamic categories
   const categories = useMemo<Category[]>(() => {
     const counts = new Map<string, number>();
 
@@ -256,10 +258,20 @@ export default function Home() {
       .slice(0, 4);
   }, [products]);
 
+  // Featured products
   const featuredProducts = useMemo(() => {
     const featured = products.filter((product) => product.isFeatured);
 
     return (featured.length > 0 ? featured : products).slice(0, 6);
+  }, [products]);
+
+  // Trending products ranked by actual sales
+  const trendingProducts = useMemo(() => {
+    return [...products]
+      .sort(
+        (a, b) => (b.totalSales || 0) - (a.totalSales || 0)
+      )
+      .slice(0, 4);
   }, [products]);
 
   const totalProducts = products.length;
@@ -316,30 +328,30 @@ export default function Home() {
           </div>
 
           <Link
-  href="/support"
-  className="transition hover:text-[#A58B65]"
->
-  Support
-</Link>
+            href="/support"
+            className="transition hover:text-[#A58B65]"
+          >
+            Support
+          </Link>
 
           <div className="hidden items-center gap-6 lg:flex">
-  <NotificationBell />
+            <NotificationBell />
 
-  <Link
-    href="/login"
-    className="text-[12px] font-medium transition hover:text-[#A58B65]"
-  >
-    Log in
-  </Link>
+            <Link
+              href="/login"
+              className="text-[12px] font-medium transition hover:text-[#A58B65]"
+            >
+              Log in
+            </Link>
 
-  <Link
-    href="/register"
-    className="bg-[#665e2b] px-6 py-3.5 text-[11px] font-medium text-white transition duration-300 hover:bg-[#A58B65]"
-  >
-    Get Started
-    <ArrowUpRight className="ml-2 inline" size={14} />
-  </Link>
-</div>
+            <Link
+              href="/register"
+              className="bg-[#665e2b] px-6 py-3.5 text-[11px] font-medium text-white transition duration-300 hover:bg-[#A58B65]"
+            >
+              Get Started
+              <ArrowUpRight className="ml-2 inline" size={14} />
+            </Link>
+          </div>
 
           <button
             type="button"
@@ -753,6 +765,7 @@ export default function Home() {
                 whileInView={{ opacity: 1, y: 0 }}
                 viewport={{ once: true }}
                 transition={{ duration: 0.5, delay: index * 0.1 }}
+                whileHover={{ y: -5 }}
                 className="group"
               >
                 <Link
@@ -857,9 +870,195 @@ export default function Home() {
         )}
       </section>
 
-{/* AI Recommendations */}
-<AIRecommendations />
+      {/* Trending Products */}
+      <section className="relative overflow-hidden bg-[#F1EDE4] px-6 py-20 lg:px-12 lg:py-28">
+        <div className="mx-auto max-w-[1440px]">
+          <motion.div
+            initial={{ opacity: 0, y: 25 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ once: true }}
+            transition={{ duration: 0.6 }}
+            className="mb-12 flex flex-col justify-between gap-6 sm:flex-row sm:items-end"
+          >
+            <div>
+              <div className="mb-5 inline-flex items-center gap-2 border border-[#D8CBB5] px-4 py-2">
+                <Sparkles size={13} className="text-[#A58B65]" />
 
+                <span className="text-[9px] font-semibold tracking-[0.2em] text-[#A58B65]">
+                  COMMUNITY FAVORITES
+                </span>
+              </div>
+
+              <h2 className="font-serif text-4xl tracking-tight sm:text-5xl">
+                Trending <span className="italic text-[#A58B65]">now.</span>
+              </h2>
+
+              <p className="mt-4 max-w-md text-[12px] leading-7 text-[#77746B]">
+                Explore the digital products customers love most, ranked by
+                real marketplace sales.
+              </p>
+            </div>
+
+            <Link
+              href="/explore?sort=popular"
+              className="group inline-flex items-center gap-3 border-b border-[#292821] pb-2 text-[10px] font-semibold tracking-wider transition hover:border-[#A58B65] hover:text-[#A58B65]"
+            >
+              EXPLORE BESTSELLERS
+              <ArrowUpRight
+                size={15}
+                className="transition-transform group-hover:translate-x-1 group-hover:-translate-y-1"
+              />
+            </Link>
+          </motion.div>
+
+          {loading ? (
+            <div className="flex min-h-[260px] items-center justify-center">
+              <Loader2
+                size={32}
+                className="animate-spin text-[#A58B65]"
+              />
+            </div>
+          ) : trendingProducts.length > 0 ? (
+            <div className="grid gap-7 sm:grid-cols-2 lg:grid-cols-4">
+              {trendingProducts.map((product, index) => (
+                <motion.article
+                  key={product._id}
+                  initial={{ opacity: 0, y: 30 }}
+                  whileInView={{ opacity: 1, y: 0 }}
+                  viewport={{ once: true }}
+                  transition={{
+                    duration: 0.55,
+                    delay: index * 0.08,
+                  }}
+                  whileHover={{ y: -7 }}
+                  className="group"
+                >
+                  <Link
+                    href={`/products/${product._id}`}
+                    className="relative block overflow-hidden bg-[#EAE2D4]"
+                  >
+                    <ProductImage
+                      product={product}
+                      className="h-[250px] w-full object-cover transition duration-700 group-hover:scale-105"
+                    />
+
+                    <div className="absolute left-4 top-4 flex items-center gap-2 bg-[#292821] px-3 py-2 text-white">
+                      <Star
+                        size={11}
+                        fill="#C5AD87"
+                        strokeWidth={0}
+                        className="text-[#C5AD87]"
+                      />
+
+                      <span className="text-[9px] font-semibold tracking-widest">
+                        BESTSELLER
+                      </span>
+                    </div>
+
+                    <div className="absolute bottom-4 right-4 flex h-10 w-10 items-center justify-center bg-[#F8F6F1] transition duration-300 group-hover:bg-[#292821] group-hover:text-white">
+                      <ArrowUpRight size={17} />
+                    </div>
+                  </Link>
+
+                  <div className="border-b border-[#DCD4C7] pb-5 pt-5">
+                    <p className="text-[9px] font-semibold uppercase tracking-[0.18em] text-[#A58B65]">
+                      {product.category}
+                    </p>
+
+                    <Link href={`/products/${product._id}`}>
+                      <h3 className="mt-3 line-clamp-1 font-serif text-[21px] transition group-hover:text-[#A58B65]">
+                        {product.title}
+                      </h3>
+                    </Link>
+
+                    <div className="mt-4 flex items-center justify-between">
+                      <div>
+                        <span className="text-lg font-semibold">
+                          {formatPrice(product.price)}
+                        </span>
+
+                        {product.compareAtPrice &&
+                          product.compareAtPrice > product.price && (
+                            <span className="ml-2 text-xs text-[#898478] line-through">
+                              {formatPrice(product.compareAtPrice)}
+                            </span>
+                          )}
+                      </div>
+
+                      <span className="flex items-center gap-1 text-[10px] text-[#77746B]">
+                        <Star
+                          size={12}
+                          fill="#A58B65"
+                          strokeWidth={0}
+                        />
+
+                        {Number(product.averageRating || 0).toFixed(1)}
+                      </span>
+                    </div>
+
+                    <div className="mt-5 flex items-center justify-between">
+                      <div>
+                        <p className="text-[9px] tracking-[0.12em] text-[#898478]">
+                          MARKETPLACE PERFORMANCE
+                        </p>
+
+                        <p className="mt-1 text-xs font-semibold text-[#292821]">
+                          {product.totalSales || 0} sales
+                        </p>
+                      </div>
+
+                      <Link
+                        href={`/products/${product._id}`}
+                        className="inline-flex items-center gap-2 text-[9px] font-semibold tracking-wider transition hover:text-[#A58B65]"
+                      >
+                        DETAILS
+                        <ArrowUpRight size={14} />
+                      </Link>
+                    </div>
+                  </div>
+                </motion.article>
+              ))}
+            </div>
+          ) : (
+            <div className="border border-[#DED5C5] bg-[#F8F6F1] px-6 py-14 text-center">
+              <PackageSearch
+                size={36}
+                className="mx-auto text-[#A58B65]"
+              />
+
+              <h3 className="mt-5 font-serif text-2xl">
+                Popular products are on their way.
+              </h3>
+
+              <p className="mx-auto mt-3 max-w-md text-xs leading-7 text-[#77746B]">
+                As customers discover and purchase products, the most popular
+                creations will appear in this collection.
+              </p>
+
+              <Link
+                href="/explore"
+                className="mt-6 inline-flex items-center gap-2 bg-[#292821] px-6 py-3 text-[10px] font-semibold text-white transition hover:bg-[#A58B65]"
+              >
+                EXPLORE PRODUCTS
+                <ArrowUpRight size={14} />
+              </Link>
+            </div>
+          )}
+
+          <div className="mt-10 flex items-center justify-center gap-3 text-center">
+            <span className="h-px w-10 bg-[#D1C4AE]" />
+
+            <p className="text-[9px] tracking-[0.17em] text-[#898478]">
+              RANKED BY ACTUAL PRODUCT SALES
+            </p>
+
+            <span className="h-px w-10 bg-[#D1C4AE]" />
+          </div>
+        </div>
+      </section>
+
+      {/* AI Recommendations */}
+      <AIRecommendations />
 
       {/* Why PixelMart */}
       <section className="bg-[#292821] px-6 py-20 text-white lg:px-12 lg:py-28">
@@ -881,7 +1080,8 @@ export default function Home() {
               <p className="mt-6 max-w-md text-[12px] leading-8 text-white/55">
                 We believe great ideas deserve great resources. PixelMart
                 brings creators and curious minds together through thoughtfully
-                made digital products.
+                made digital products, secure purchases and transparent product
+                information.
               </p>
 
               <Link
@@ -903,6 +1103,7 @@ export default function Home() {
                     whileInView={{ opacity: 1, y: 0 }}
                     viewport={{ once: true }}
                     transition={{ delay: index * 0.1 }}
+                    whileHover={{ y: -5 }}
                     className="border-t border-white/20 pt-6"
                   >
                     <div className="flex items-center justify-between">
@@ -935,6 +1136,7 @@ export default function Home() {
       {/* Creator CTA */}
       <section className="relative overflow-hidden bg-[#EAE2D4] px-6 py-20 text-center lg:py-28">
         <div className="absolute -left-16 -top-20 h-64 w-64 rounded-full border border-[#D6C7B0]" />
+
         <div className="absolute -bottom-24 -right-12 h-72 w-72 rounded-full border border-[#D6C7B0]" />
 
         <motion.div
@@ -1041,9 +1243,10 @@ export default function Home() {
               <Link href="/contact" className="hover:text-[#A58B65]">
                 Contact
               </Link>
+
               <Link href="/support" className="hover:text-[#A58B65]">
-  Support Center
-</Link>
+                Support Center
+              </Link>
 
               <Link href="/privacy" className="hover:text-[#A58B65]">
                 Privacy Policy
@@ -1062,6 +1265,7 @@ export default function Home() {
 
         <div className="mx-auto mt-14 flex max-w-[1440px] flex-col justify-between gap-4 border-t border-[#DCD4C7] pt-6 text-[10px] text-[#898478] sm:flex-row">
           <p>© {CURRENT_YEAR} PixelMart. All rights reserved.</p>
+
           <p>Thoughtfully made for creators.</p>
         </div>
       </footer>
