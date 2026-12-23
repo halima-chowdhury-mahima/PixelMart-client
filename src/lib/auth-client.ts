@@ -7,8 +7,11 @@ import {
 import type { auth } from "./auth";
 
 export const authClient = createAuthClient({
-  baseURL:
-    process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000",
+  baseURL: process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000",
+
+  fetchOptions: {
+    credentials: "include",
+  },
 
   plugins: [
     inferAdditionalFields<typeof auth>(),

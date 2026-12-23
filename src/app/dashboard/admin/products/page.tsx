@@ -98,7 +98,7 @@ export default function AdminProductsPage() {
       if (search.trim()) params.set("search", search.trim());
 
       const response = await fetch(
-        `${API_URL}/api/products?${params.toString()}`,
+  `${API_URL}/api/products/admin?${params.toString()}`,
         {
           headers: {
             Authorization: `Bearer ${currentToken}`,
