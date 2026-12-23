@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
@@ -45,7 +46,7 @@ type Pagination = {
   totalPages: number;
 };
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL;
+const API_URL = process.env.NEXT_PUBLIC_API_URL?.replace(/\/+$/, "");
 
 const statusStyles: Record<string, string> = {
   pending: "bg-amber-100 text-amber-700",
@@ -56,6 +57,28 @@ const statusStyles: Record<string, string> = {
   refunded: "bg-purple-100 text-purple-700",
 };
 
+// This helper is only used by the Admin Orders page.
+// It reads the JWT returned by Better Auth's session response.
+const getOrderPageToken = async (): Promise<string> => {
+  let jwtToken: string | null = null;
+
+  await authClient.getSession({
+    fetchOptions: {
+      onSuccess: (ctx) => {
+        jwtToken = ctx.response.headers.get("set-auth-jwt");
+      },
+    },
+  });
+
+  if (!jwtToken) {
+    throw new Error(
+      "JWT token পাওয়া যায়নি। আবার login করে চেষ্টা করো।"
+    );
+  }
+
+  return jwtToken;
+};
+
 export default function AdminOrdersPage() {
   const [orders, setOrders] = useState<Order[]>([]);
   const [loading, setLoading] = useState(true);
@@ -64,12 +87,14 @@ export default function AdminOrdersPage() {
   const [status, setStatus] = useState("all");
   const [paymentStatus, setPaymentStatus] = useState("all");
   const [page, setPage] = useState(1);
+
   const [pagination, setPagination] = useState<Pagination>({
     page: 1,
     limit: 10,
     total: 0,
     totalPages: 1,
   });
+
   const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
   const [message, setMessage] = useState("");
 
@@ -78,12 +103,11 @@ export default function AdminOrdersPage() {
     setMessage("");
 
     try {
-      const session = await authClient.getSession();
-      const token = session.data?.session?.token;
-
-      if (!token) {
-        throw new Error("Authentication token পাওয়া যায়নি। আবার login করো।");
+      if (!API_URL) {
+        throw new Error("NEXT_PUBLIC_API_URL পাওয়া যায়নি।");
       }
+
+      const token = await getOrderPageToken();
 
       const params = new URLSearchParams({
         page: String(page),
@@ -96,33 +120,47 @@ export default function AdminOrdersPage() {
       const response = await fetch(
         `${API_URL}/api/admin/orders?${params.toString()}`,
         {
+          method: "GET",
           headers: {
             Authorization: `Bearer ${token}`,
+            Accept: "application/json",
           },
           cache: "no-store",
-        },
+        }
       );
 
       const result = await response.json();
 
       if (!response.ok || !result.success) {
-        throw new Error(result.message || "Orders load করা যায়নি।");
+        throw new Error(
+          result.message || "Orders load করা যায়নি।"
+        );
       }
 
-      setOrders(result.data || []);
+      setOrders(Array.isArray(result.data) ? result.data : []);
+
       setPagination(
         result.pagination || {
           page: 1,
           limit: 10,
           total: 0,
           totalPages: 1,
-        },
+        }
       );
     } catch (error) {
       setMessage(
-        error instanceof Error ? error.message : "Something went wrong.",
+        error instanceof Error
+          ? error.message
+          : "Something went wrong."
       );
+
       setOrders([]);
+      setPagination({
+        page: 1,
+        limit: 10,
+        total: 0,
+        totalPages: 1,
+      });
     } finally {
       setLoading(false);
     }
@@ -138,18 +176,17 @@ export default function AdminOrdersPage() {
 
   const updateOrderStatus = async (
     orderId: string,
-    nextStatus: "pending" | "completed" | "cancelled",
+    nextStatus: "pending" | "completed" | "cancelled"
   ) => {
     setUpdating(orderId);
     setMessage("");
 
     try {
-      const session = await authClient.getSession();
-      const token = session.data?.session?.token;
-
-      if (!token) {
-        throw new Error("Authentication token পাওয়া যায়নি।");
+      if (!API_URL) {
+        throw new Error("NEXT_PUBLIC_API_URL পাওয়া যায়নি।");
       }
+
+      const token = await getOrderPageToken();
 
       const response = await fetch(
         `${API_URL}/api/admin/orders/${orderId}/status`,
@@ -159,25 +196,32 @@ export default function AdminOrdersPage() {
             "Content-Type": "application/json",
             Authorization: `Bearer ${token}`,
           },
-          body: JSON.stringify({ status: nextStatus }),
-        },
+          body: JSON.stringify({
+            status: nextStatus,
+          }),
+        }
       );
 
       const result = await response.json();
 
       if (!response.ok || !result.success) {
-        throw new Error(result.message || "Status update করা যায়নি।");
+        throw new Error(
+          result.message || "Status update করা যায়নি।"
+        );
       }
 
       setMessage("Order status successfully updated.");
-      await fetchOrders();
 
-      if (selectedOrder?._id === orderId) {
+      if (result.data && selectedOrder?._id === orderId) {
         setSelectedOrder(result.data);
       }
+
+      await fetchOrders();
     } catch (error) {
       setMessage(
-        error instanceof Error ? error.message : "Status update failed.",
+        error instanceof Error
+          ? error.message
+          : "Status update failed."
       );
     } finally {
       setUpdating(null);
@@ -187,7 +231,13 @@ export default function AdminOrdersPage() {
   const formatDate = (date?: string) => {
     if (!date) return "N/A";
 
-    return new Date(date).toLocaleString("en-BD", {
+    const parsedDate = new Date(date);
+
+    if (Number.isNaN(parsedDate.getTime())) {
+      return "N/A";
+    }
+
+    return parsedDate.toLocaleString("en-BD", {
       dateStyle: "medium",
       timeStyle: "short",
     });
@@ -200,10 +250,14 @@ export default function AdminOrdersPage() {
     <div className="space-y-6 p-4 md:p-6">
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div>
-          <p className="text-sm font-medium text-blue-600">ADMIN PANEL</p>
+          <p className="text-sm font-medium text-blue-600">
+            ADMIN PANEL
+          </p>
+
           <h1 className="mt-1 text-2xl font-bold text-slate-900 md:text-3xl">
             Order Management
           </h1>
+
           <p className="mt-1 text-sm text-slate-500">
             Monitor and manage all marketplace orders.
           </p>
@@ -214,7 +268,10 @@ export default function AdminOrdersPage() {
           disabled={loading}
           className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
         >
-          <RefreshCw size={16} className={loading ? "animate-spin" : ""} />
+          <RefreshCw
+            size={16}
+            className={loading ? "animate-spin" : ""}
+          />
           Refresh
         </button>
       </div>
@@ -225,6 +282,7 @@ export default function AdminOrdersPage() {
             <p className="text-sm text-slate-500">Filtered Orders</p>
             <ShoppingBag className="text-blue-600" size={20} />
           </div>
+
           <p className="mt-3 text-2xl font-bold text-slate-900">
             {pagination.total}
           </p>
@@ -235,6 +293,7 @@ export default function AdminOrdersPage() {
             <p className="text-sm text-slate-500">Pending</p>
             <Clock className="text-amber-600" size={20} />
           </div>
+
           <p className="mt-3 text-2xl font-bold text-slate-900">
             {orders.filter((order) => order.status === "pending").length}
           </p>
@@ -245,6 +304,7 @@ export default function AdminOrdersPage() {
             <p className="text-sm text-slate-500">Completed</p>
             <PackageCheck className="text-emerald-600" size={20} />
           </div>
+
           <p className="mt-3 text-2xl font-bold text-slate-900">
             {orders.filter((order) => order.status === "completed").length}
           </p>
@@ -255,6 +315,7 @@ export default function AdminOrdersPage() {
             <p className="text-sm text-slate-500">Cancelled</p>
             <XCircle className="text-red-600" size={20} />
           </div>
+
           <p className="mt-3 text-2xl font-bold text-slate-900">
             {orders.filter((order) => order.status === "cancelled").length}
           </p>
@@ -274,6 +335,7 @@ export default function AdminOrdersPage() {
               size={18}
               className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
             />
+
             <input
               value={search}
               onChange={(event) => {
@@ -319,14 +381,19 @@ export default function AdminOrdersPage() {
       <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
         {loading ? (
           <div className="flex min-h-64 items-center justify-center">
-            <RefreshCw className="animate-spin text-blue-600" size={28} />
+            <RefreshCw
+              className="animate-spin text-blue-600"
+              size={28}
+            />
           </div>
         ) : orders.length === 0 ? (
           <div className="flex min-h-64 flex-col items-center justify-center px-4 text-center">
             <ShoppingBag size={38} className="text-slate-300" />
+
             <h3 className="mt-3 font-semibold text-slate-800">
               No orders found
             </h3>
+
             <p className="mt-1 text-sm text-slate-500">
               Try changing your search or filters.
             </p>
@@ -349,38 +416,52 @@ export default function AdminOrdersPage() {
 
                 <tbody className="divide-y divide-slate-100">
                   {orders.map((order) => (
-                    <tr key={order._id} className="hover:bg-slate-50">
+                    <tr
+                      key={order._id}
+                      className="hover:bg-slate-50"
+                    >
                       <td className="px-5 py-4 font-semibold text-slate-800">
                         {order.orderNumber || order._id.slice(-8)}
                       </td>
+
                       <td className="px-5 py-4">
                         <p className="font-medium text-slate-800">
                           {order.buyerName || "Buyer"}
                         </p>
+
                         <p className="text-xs text-slate-500">
                           {order.buyerEmail || "N/A"}
                         </p>
                       </td>
+
                       <td className="px-5 py-4 font-semibold text-slate-800">
                         {formatMoney(order.total)}
                       </td>
+
                       <td className="px-5 py-4">
                         <span
-                          className={`rounded-full px-2.5 py-1 text-xs font-semibold ${statusStyles[order.paymentStatus || "pending"]}`}
+                          className={`rounded-full px-2.5 py-1 text-xs font-semibold ${
+                            statusStyles[order.paymentStatus || "pending"]
+                          }`}
                         >
                           {order.paymentStatus || "pending"}
                         </span>
                       </td>
+
                       <td className="px-5 py-4">
                         <span
-                          className={`rounded-full px-2.5 py-1 text-xs font-semibold ${statusStyles[order.status || "pending"]}`}
+                          className={`rounded-full px-2.5 py-1 text-xs font-semibold ${
+                            statusStyles[order.status || "pending"]
+                          }`}
                         >
                           {order.status || "pending"}
                         </span>
                       </td>
+
                       <td className="px-5 py-4 text-slate-500">
                         {formatDate(order.createdAt)}
                       </td>
+
                       <td className="px-5 py-4 text-right">
                         <button
                           onClick={() => setSelectedOrder(order)}
@@ -409,9 +490,12 @@ export default function AdminOrdersPage() {
                 >
                   <ChevronLeft size={18} />
                 </button>
+
                 <span className="text-sm text-slate-600">
-                  Page {pagination.page} of {Math.max(1, pagination.totalPages)}
+                  Page {pagination.page} of{" "}
+                  {Math.max(1, pagination.totalPages)}
                 </span>
+
                 <button
                   disabled={page >= pagination.totalPages}
                   onClick={() => setPage((current) => current + 1)}
@@ -433,10 +517,12 @@ export default function AdminOrdersPage() {
                 <h2 className="text-lg font-bold text-slate-900">
                   Order Details
                 </h2>
+
                 <p className="text-xs text-slate-500">
                   {selectedOrder.orderNumber || selectedOrder._id}
                 </p>
               </div>
+
               <button
                 onClick={() => setSelectedOrder(null)}
                 className="rounded-lg p-2 text-slate-500 hover:bg-slate-100"
@@ -449,27 +535,39 @@ export default function AdminOrdersPage() {
               <div className="grid gap-4 sm:grid-cols-2">
                 <div>
                   <p className="text-xs text-slate-500">Buyer</p>
+
                   <p className="mt-1 font-semibold text-slate-800">
                     {selectedOrder.buyerName || "N/A"}
                   </p>
+
                   <p className="text-sm text-slate-500">
                     {selectedOrder.buyerEmail || "N/A"}
                   </p>
                 </div>
+
                 <div>
                   <p className="text-xs text-slate-500">Order Date</p>
+
                   <p className="mt-1 font-semibold text-slate-800">
                     {formatDate(selectedOrder.createdAt)}
                   </p>
                 </div>
+
                 <div>
-                  <p className="text-xs text-slate-500">Payment Status</p>
+                  <p className="text-xs text-slate-500">
+                    Payment Status
+                  </p>
+
                   <p className="mt-1 font-semibold capitalize text-slate-800">
                     {selectedOrder.paymentStatus || "pending"}
                   </p>
                 </div>
+
                 <div>
-                  <p className="text-xs text-slate-500">Order Status</p>
+                  <p className="text-xs text-slate-500">
+                    Order Status
+                  </p>
+
                   <p className="mt-1 font-semibold capitalize text-slate-800">
                     {selectedOrder.status || "pending"}
                   </p>
@@ -480,23 +578,28 @@ export default function AdminOrdersPage() {
                 <h3 className="mb-3 font-semibold text-slate-800">
                   Order Summary
                 </h3>
+
                 <div className="space-y-2 text-sm">
                   <div className="flex justify-between">
                     <span className="text-slate-500">Subtotal</span>
                     <span>{formatMoney(selectedOrder.subtotal)}</span>
                   </div>
+
                   <div className="flex justify-between">
                     <span className="text-slate-500">Discount</span>
                     <span>{formatMoney(selectedOrder.discount)}</span>
                   </div>
+
                   <div className="flex justify-between">
                     <span className="text-slate-500">Platform Fee</span>
                     <span>{formatMoney(selectedOrder.platformFee)}</span>
                   </div>
+
                   <div className="flex justify-between">
                     <span className="text-slate-500">Seller Earnings</span>
                     <span>{formatMoney(selectedOrder.sellerEarnings)}</span>
                   </div>
+
                   <div className="flex justify-between border-t border-slate-200 pt-3 font-bold text-slate-900">
                     <span>Total</span>
                     <span>{formatMoney(selectedOrder.total)}</span>
@@ -504,38 +607,47 @@ export default function AdminOrdersPage() {
                 </div>
               </div>
 
-              {selectedOrder.items && selectedOrder.items.length > 0 && (
-                <div>
-                  <h3 className="mb-3 font-semibold text-slate-800">
-                    Order Items
-                  </h3>
-                  <div className="space-y-2">
-                    {selectedOrder.items.map((item, index) => (
-                      <div
-                        key={`${item.title || item.productTitle || "item"}-${index}`}
-                        className="flex justify-between gap-3 rounded-xl border border-slate-100 p-3 text-sm"
-                      >
-                        <div>
-                          <p className="font-medium text-slate-800">
-                            {item.title || item.productTitle || "Product"}
-                          </p>
-                          <p className="text-xs text-slate-500">
-                            Quantity: {item.quantity || 1}
+              {selectedOrder.items &&
+                selectedOrder.items.length > 0 && (
+                  <div>
+                    <h3 className="mb-3 font-semibold text-slate-800">
+                      Order Items
+                    </h3>
+
+                    <div className="space-y-2">
+                      {selectedOrder.items.map((item, index) => (
+                        <div
+                          key={`${
+                            item.title || item.productTitle || "item"
+                          }-${index}`}
+                          className="flex justify-between gap-3 rounded-xl border border-slate-100 p-3 text-sm"
+                        >
+                          <div>
+                            <p className="font-medium text-slate-800">
+                              {item.title ||
+                                item.productTitle ||
+                                "Product"}
+                            </p>
+
+                            <p className="text-xs text-slate-500">
+                              Quantity: {item.quantity || 1}
+                            </p>
+                          </div>
+
+                          <p className="font-semibold text-slate-800">
+                            {formatMoney(item.price)}
                           </p>
                         </div>
-                        <p className="font-semibold text-slate-800">
-                          {formatMoney(item.price)}
-                        </p>
-                      </div>
-                    ))}
+                      ))}
+                    </div>
                   </div>
-                </div>
-              )}
+                )}
 
               <div>
                 <label className="mb-2 block text-sm font-semibold text-slate-700">
                   Update Order Status
                 </label>
+
                 <select
                   value={selectedOrder.status || "pending"}
                   disabled={
@@ -548,12 +660,13 @@ export default function AdminOrdersPage() {
                       event.target.value as
                         | "pending"
                         | "completed"
-                        | "cancelled",
+                        | "cancelled"
                     )
                   }
                   className="w-full rounded-xl border border-slate-200 px-3 py-3 text-sm outline-none focus:border-blue-500 disabled:bg-slate-100"
                 >
                   <option value="pending">Pending</option>
+
                   <option
                     value="completed"
                     disabled={selectedOrder.paymentStatus !== "paid"}
@@ -563,8 +676,10 @@ export default function AdminOrdersPage() {
                       ? " (Payment required)"
                       : ""}
                   </option>
+
                   <option value="cancelled">Cancelled</option>
                 </select>
+
                 <p className="mt-2 text-xs text-slate-500">
                   Only paid orders can be marked as completed. Cancelled
                   orders cannot be reopened from this panel.
