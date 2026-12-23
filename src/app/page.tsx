@@ -315,6 +315,13 @@ export default function Home() {
             </Link>
           </div>
 
+          <Link
+  href="/support"
+  className="transition hover:text-[#A58B65]"
+>
+  Support
+</Link>
+
           <div className="hidden items-center gap-6 lg:flex">
   <NotificationBell />
 
@@ -359,6 +366,7 @@ export default function Home() {
                   ["Explore Products", "/explore"],
                   ["Become a Seller", "/become-seller"],
                   ["Our Story", "/about"],
+                  ["Support", "/support"],
                   ["Log in", "/login"],
                   ["Create Account", "/register"],
                 ].map(([label, href]) => (
@@ -1033,6 +1041,9 @@ export default function Home() {
               <Link href="/contact" className="hover:text-[#A58B65]">
                 Contact
               </Link>
+              <Link href="/support" className="hover:text-[#A58B65]">
+  Support Center
+</Link>
 
               <Link href="/privacy" className="hover:text-[#A58B65]">
                 Privacy Policy
