@@ -1,7 +1,7 @@
 
 "use client";
 
-import { useState } from "react";
+import { useState, type FormEvent } from "react";
 import Link from "next/link";
 import {
   ArrowRight,
@@ -10,9 +10,15 @@ import {
   Mail,
   MapPin,
   MessageCircle,
-  Phone,
   Send,
+  CheckCircle2,
+  AlertCircle,
+  Loader2,
 } from "lucide-react";
+
+const API_URL = (
+  process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000"
+).replace(/\/+$/, "");
 
 const faqs = [
   {
@@ -42,11 +48,65 @@ export default function ContactPage() {
   const [email, setEmail] = useState("");
   const [subject, setSubject] = useState("");
   const [message, setMessage] = useState("");
-  const [submitted, setSubmitted] = useState(false);
+  const [website, setWebsite] = useState("");
 
-  const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
+  const [submitted, setSubmitted] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    setSubmitted(true);
+
+    if (loading) return;
+
+    setError("");
+    setLoading(true);
+
+    try {
+      const response = await fetch(`${API_URL}/api/contact`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          name: name.trim(),
+          email: email.trim(),
+          subject,
+          message: message.trim(),
+          website,
+        }),
+      });
+
+      const result = await response.json().catch(() => null);
+
+      if (!response.ok || !result?.success) {
+        throw new Error(
+          result?.message || "Unable to send your message. Please try again."
+        );
+      }
+
+      setSubmitted(true);
+      setName("");
+      setEmail("");
+      setSubject("");
+      setMessage("");
+      setWebsite("");
+    } catch (err) {
+      console.error("Contact form submission error:", err);
+
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Something went wrong. Please try again."
+      );
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleReset = () => {
+    setSubmitted(false);
+    setError("");
   };
 
   return (
@@ -91,8 +151,8 @@ export default function ContactPage() {
           </span>
 
           <h1 className="mt-7 font-serif text-5xl leading-tight sm:text-6xl">
-            We&apos;d love to <span className="italic text-gold">hear</span>{" "}
-            from you.
+            We&apos;d love to{" "}
+            <span className="italic text-gold">hear</span> from you.
           </h1>
 
           <p className="mx-auto mt-6 max-w-xl text-base leading-8 text-muted">
@@ -188,22 +248,26 @@ export default function ContactPage() {
             {submitted ? (
               <div className="flex min-h-[450px] flex-col items-center justify-center text-center">
                 <div className="flex h-16 w-16 items-center justify-center rounded-full bg-white">
-                  <Send size={27} className="text-gold" />
+                  <CheckCircle2 size={30} className="text-green-600" />
                 </div>
 
                 <h3 className="mt-6 font-serif text-3xl">
-                  Message form completed!
+                  Message sent successfully!
                 </h3>
 
                 <p className="mt-4 max-w-sm text-sm leading-7 text-muted">
-                  This is a frontend preview. Your message has not
-                  been sent to a server yet. We will connect the
-                  contact form to the backend later.
+                  Thank you for contacting PixelMart. Your message has
+                  been received and saved. Our support team will review
+                  your request.
+                </p>
+
+                <p className="mt-4 rounded-full border border-border bg-white px-4 py-2 text-xs font-semibold text-gold">
+                  Status: New
                 </p>
 
                 <button
                   type="button"
-                  onClick={() => setSubmitted(false)}
+                  onClick={handleReset}
                   className="mt-7 rounded-full bg-charcoal px-7 py-3 text-sm font-semibold text-white transition hover:bg-gold"
                 >
                   Send another message
@@ -219,7 +283,36 @@ export default function ContactPage() {
                   Fill out the form below and tell us how we can help.
                 </p>
 
+                {error && (
+                  <div
+                    role="alert"
+                    className="mt-6 flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700"
+                  >
+                    <AlertCircle size={19} className="mt-0.5 shrink-0" />
+                    <p>{error}</p>
+                  </div>
+                )}
+
                 <form onSubmit={handleSubmit} className="mt-8 space-y-5">
+                  {/* Honeypot field */}
+                  <div
+                    aria-hidden="true"
+                    className="absolute -left-[9999px] h-px w-px overflow-hidden"
+                  >
+                    <label htmlFor="contact-website">
+                      Leave this field empty
+                    </label>
+                    <input
+                      id="contact-website"
+                      type="text"
+                      name="website"
+                      tabIndex={-1}
+                      autoComplete="off"
+                      value={website}
+                      onChange={(event) => setWebsite(event.target.value)}
+                    />
+                  </div>
+
                   <div>
                     <label
                       htmlFor="contact-name"
@@ -233,8 +326,11 @@ export default function ContactPage() {
                       value={name}
                       onChange={(event) => setName(event.target.value)}
                       placeholder="Enter your name"
+                      maxLength={100}
+                      autoComplete="name"
                       required
-                      className="w-full rounded-xl border border-border bg-white px-4 py-3.5 text-sm outline-none transition focus:border-gold"
+                      disabled={loading}
+                      className="w-full rounded-xl border border-border bg-white px-4 py-3.5 text-sm outline-none transition focus:border-gold disabled:opacity-60"
                     />
                   </div>
 
@@ -251,8 +347,11 @@ export default function ContactPage() {
                       value={email}
                       onChange={(event) => setEmail(event.target.value)}
                       placeholder="you@example.com"
+                      maxLength={254}
+                      autoComplete="email"
                       required
-                      className="w-full rounded-xl border border-border bg-white px-4 py-3.5 text-sm outline-none transition focus:border-gold"
+                      disabled={loading}
+                      className="w-full rounded-xl border border-border bg-white px-4 py-3.5 text-sm outline-none transition focus:border-gold disabled:opacity-60"
                     />
                   </div>
 
@@ -268,7 +367,8 @@ export default function ContactPage() {
                       value={subject}
                       onChange={(event) => setSubject(event.target.value)}
                       required
-                      className="w-full rounded-xl border border-border bg-white px-4 py-3.5 text-sm outline-none transition focus:border-gold"
+                      disabled={loading}
+                      className="w-full rounded-xl border border-border bg-white px-4 py-3.5 text-sm outline-none transition focus:border-gold disabled:opacity-60"
                     >
                       <option value="">Select a subject</option>
                       <option value="General Inquiry">General Inquiry</option>
@@ -294,17 +394,32 @@ export default function ContactPage() {
                       onChange={(event) => setMessage(event.target.value)}
                       placeholder="Write your message here..."
                       rows={6}
+                      maxLength={5000}
                       required
-                      className="w-full resize-y rounded-xl border border-border bg-white px-4 py-3.5 text-sm outline-none transition focus:border-gold"
+                      disabled={loading}
+                      className="w-full resize-y rounded-xl border border-border bg-white px-4 py-3.5 text-sm outline-none transition focus:border-gold disabled:opacity-60"
                     />
+                    <p className="mt-2 text-right text-xs text-muted">
+                      {message.length}/5000
+                    </p>
                   </div>
 
                   <button
                     type="submit"
-                    className="flex w-full items-center justify-center gap-3 rounded-full bg-charcoal px-6 py-4 text-sm font-semibold text-white transition hover:bg-gold"
+                    disabled={loading}
+                    className="flex w-full items-center justify-center gap-3 rounded-full bg-charcoal px-6 py-4 text-sm font-semibold text-white transition hover:bg-gold disabled:cursor-not-allowed disabled:opacity-60"
                   >
-                    Send Message
-                    <ArrowUpRight size={18} />
+                    {loading ? (
+                      <>
+                        <Loader2 size={18} className="animate-spin" />
+                        Sending Message...
+                      </>
+                    ) : (
+                      <>
+                        Send Message
+                        <ArrowUpRight size={18} />
+                      </>
+                    )}
                   </button>
 
                   <p className="text-center text-xs leading-5 text-muted">
