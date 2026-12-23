@@ -14,8 +14,6 @@ import {
   CalendarDays,
   CheckCircle2,
   Clock,
-  Download,
-  Heart,
   LayoutDashboard,
   Loader2,
   LogOut,
@@ -46,6 +44,9 @@ type BuyerOrder = {
   _id: string;
   items: OrderItem[];
   subtotal: number;
+  discount?: number;
+  platformFee?: number;
+  sellerEarnings?: number;
   total: number;
   paymentStatus: "pending" | "paid" | "failed" | "refunded";
   status: "pending" | "completed" | "cancelled";
@@ -63,6 +64,12 @@ type OrdersResponse = {
     total: number;
     totalPages: number;
   };
+};
+
+type OrderDetailsResponse = {
+  success: boolean;
+  message?: string;
+  data: BuyerOrder;
 };
 
 const formatCurrency = (amount: number) =>
@@ -99,6 +106,12 @@ export default function BuyerDashboardPage() {
   const [reloadKey, setReloadKey] = useState(0);
   const [signingOut, setSigningOut] = useState(false);
 
+  const [expandedOrderId, setExpandedOrderId] = useState<string | null>(null);
+  const [selectedOrder, setSelectedOrder] = useState<BuyerOrder | null>(null);
+  const [detailsLoading, setDetailsLoading] = useState(false);
+  const [detailsError, setDetailsError] = useState("");
+
+  // Fetch buyer orders
   useEffect(() => {
     let cancelled = false;
 
@@ -171,6 +184,70 @@ export default function BuyerDashboardPage() {
     };
   }, [reloadKey, router]);
 
+  // Fetch individual order details
+  const handleViewDetails = async (orderId: string) => {
+    if (expandedOrderId === orderId) {
+      setExpandedOrderId(null);
+      setSelectedOrder(null);
+      setDetailsError("");
+      return;
+    }
+
+    try {
+      if (!API_URL) {
+        throw new Error("API URL is not configured.");
+      }
+
+      setExpandedOrderId(orderId);
+      setSelectedOrder(null);
+      setDetailsError("");
+      setDetailsLoading(true);
+
+      const tokenResult = await authClient.token();
+      const token = tokenResult.data?.token;
+
+      if (!token) {
+        router.replace("/login");
+        return;
+      }
+
+      const response = await fetch(
+        `${API_URL}/api/orders/${orderId}`,
+        {
+          method: "GET",
+          headers: {
+            Authorization: `Bearer ${token}`,
+            "Content-Type": "application/json",
+          },
+          cache: "no-store",
+        },
+      );
+
+      const result = (await response.json()) as OrderDetailsResponse;
+
+      if (response.status === 401 || response.status === 403) {
+        router.replace("/login");
+        return;
+      }
+
+      if (!response.ok || !result.success || !result.data) {
+        throw new Error(
+          result.message || "Unable to load order details.",
+        );
+      }
+
+      setSelectedOrder(result.data);
+    } catch (err) {
+      setDetailsError(
+        err instanceof Error
+          ? err.message
+          : "Unable to load order details.",
+      );
+    } finally {
+      setDetailsLoading(false);
+    }
+  };
+
   const paidOrders = orders.filter(
     (order) => order.paymentStatus === "paid",
   );
@@ -228,6 +305,7 @@ export default function BuyerDashboardPage() {
   return (
     <main className="min-h-screen bg-cream">
       <div className="flex min-h-screen">
+
         {/* Sidebar */}
         <aside className="hidden w-64 shrink-0 flex-col border-r border-border bg-surface px-5 py-7 lg:flex">
           <Link
@@ -302,6 +380,7 @@ export default function BuyerDashboardPage() {
 
         {/* Main Content */}
         <div className="min-w-0 flex-1">
+
           {/* Topbar */}
           <header className="flex items-center justify-between border-b border-border bg-surface px-5 py-4 sm:px-8">
             <div>
@@ -328,6 +407,7 @@ export default function BuyerDashboardPage() {
           </header>
 
           <div className="mx-auto max-w-7xl space-y-8 px-5 py-8 sm:px-8">
+
             {/* Welcome */}
             <section className="relative overflow-hidden rounded-3xl bg-charcoal p-7 text-white sm:p-10">
               <div className="relative z-10 max-w-xl">
@@ -369,10 +449,12 @@ export default function BuyerDashboardPage() {
                     size={20}
                     className="mt-0.5 shrink-0 text-red-600"
                   />
+
                   <div>
                     <h2 className="text-sm font-semibold text-red-800">
                       Unable to load dashboard
                     </h2>
+
                     <p className="mt-1 text-xs leading-6 text-red-700">
                       {error}
                     </p>
@@ -397,6 +479,7 @@ export default function BuyerDashboardPage() {
                   <h2 className="font-serif text-xl font-bold text-charcoal">
                     Your Activity
                   </h2>
+
                   <p className="mt-1 text-xs text-muted">
                     Your real marketplace purchase activity.
                   </p>
@@ -429,6 +512,7 @@ export default function BuyerDashboardPage() {
                         <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-cream text-gold">
                           <Icon size={20} />
                         </div>
+
                         <ArrowUpRight
                           size={17}
                           className="text-muted"
@@ -456,13 +540,14 @@ export default function BuyerDashboardPage() {
               </div>
             </section>
 
-            {/* Purchase History */}
+            {/* Recent Purchases */}
             <section>
               <div className="mb-5 flex items-end justify-between gap-3">
                 <div>
                   <h2 className="font-serif text-xl font-bold text-charcoal">
                     Recent Purchases
                   </h2>
+
                   <p className="mt-1 text-xs text-muted">
                     Your latest successful and pending orders.
                   </p>
@@ -520,79 +605,271 @@ export default function BuyerDashboardPage() {
                   orders.map((order, index) => (
                     <div
                       key={order._id}
-                      className={`flex flex-col gap-4 p-4 sm:flex-row sm:items-center sm:p-5 ${
+                      className={
                         index !== orders.length - 1
                           ? "border-b border-border"
                           : ""
-                      }`}
+                      }
                     >
-                      <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-cream text-gold">
-                        <Package size={24} />
-                      </div>
-
-                      <div className="min-w-0 flex-1">
-                        <h3 className="text-sm font-semibold text-charcoal">
-                          {order.items.length === 1
-                            ? order.items[0].title
-                            : `${order.items.length} products`}
-                        </h3>
-
-                        <p className="mt-1 text-xs text-muted">
-                          Order #{order._id.slice(-8).toUpperCase()}
-                        </p>
-
-                        <div className="mt-2 flex flex-wrap items-center gap-3 text-[11px] text-muted">
-                          <span className="inline-flex items-center gap-1">
-                            <CalendarDays size={12} />
-                            {formatDate(order.createdAt)}
-                          </span>
-
-                          <span className="inline-flex items-center gap-1">
-                            <ShoppingBag size={12} />
-                            {order.items.reduce(
-                              (total, item) => total + item.quantity,
-                              0,
-                            )}{" "}
-                            items
-                          </span>
+                      <div className="flex flex-col gap-4 p-4 sm:flex-row sm:items-center sm:p-5">
+                        <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-cream text-gold">
+                          <Package size={24} />
                         </div>
-                      </div>
 
-                      <div className="flex items-center justify-between gap-4 sm:justify-end">
-                        <div className="text-right">
-                          <p className="text-sm font-bold text-charcoal">
-                            {formatCurrency(order.total)}
+                        <div className="min-w-0 flex-1">
+                          <h3 className="text-sm font-semibold text-charcoal">
+                            {order.items.length === 1
+                              ? order.items[0].title
+                              : `${order.items.length} products`}
+                          </h3>
+
+                          <p className="mt-1 text-xs text-muted">
+                            Order #{order._id.slice(-8).toUpperCase()}
                           </p>
 
-                          <span
-                            className={`mt-1 inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[10px] font-semibold ${
-                              order.paymentStatus === "paid"
-                                ? "bg-green-50 text-green-700"
-                                : order.paymentStatus === "pending"
-                                  ? "bg-amber-50 text-amber-700"
-                                  : order.paymentStatus === "refunded"
-                                    ? "bg-gray-100 text-gray-600"
-                                    : "bg-red-50 text-red-700"
-                            }`}
-                          >
-                            {order.paymentStatus === "paid" ? (
-                              <CheckCircle2 size={11} />
-                            ) : (
-                              <Clock size={11} />
-                            )}
-                            {order.paymentStatus}
-                          </span>
+                          <div className="mt-2 flex flex-wrap items-center gap-3 text-[11px] text-muted">
+                            <span className="inline-flex items-center gap-1">
+                              <CalendarDays size={12} />
+                              {formatDate(order.createdAt)}
+                            </span>
+
+                            <span className="inline-flex items-center gap-1">
+                              <ShoppingBag size={12} />
+                              {order.items.reduce(
+                                (total, item) => total + item.quantity,
+                                0,
+                              )}{" "}
+                              items
+                            </span>
+                          </div>
                         </div>
 
-                        {order.paymentStatus === "paid" && (
-                          <span
-                            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-border text-green-700"
-                            title="Payment successful"
-                          >
-                            <CheckCircle2 size={17} />
-                          </span>
-                        )}
+                        <div className="flex items-center justify-between gap-4 sm:justify-end">
+                          <div className="text-right">
+                            <p className="text-sm font-bold text-charcoal">
+                              {formatCurrency(order.total)}
+                            </p>
+
+                            <span
+                              className={`mt-1 inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[10px] font-semibold ${
+                                order.paymentStatus === "paid"
+                                  ? "bg-green-50 text-green-700"
+                                  : order.paymentStatus === "pending"
+                                    ? "bg-amber-50 text-amber-700"
+                                    : order.paymentStatus === "refunded"
+                                      ? "bg-gray-100 text-gray-600"
+                                      : "bg-red-50 text-red-700"
+                              }`}
+                            >
+                              {order.paymentStatus === "paid" ? (
+                                <CheckCircle2 size={11} />
+                              ) : (
+                                <Clock size={11} />
+                              )}
+
+                              {order.paymentStatus}
+                            </span>
+                          </div>
+
+                          {order.paymentStatus === "paid" && (
+                            <span
+                              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-border text-green-700"
+                              title="Payment successful"
+                            >
+                              <CheckCircle2 size={17} />
+                            </span>
+                          )}
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={() => handleViewDetails(order._id)}
+                          disabled={detailsLoading && expandedOrderId === order._id}
+                          className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl border border-border px-4 py-2.5 text-xs font-semibold text-charcoal transition hover:bg-cream disabled:opacity-50"
+                        >
+                          {detailsLoading && expandedOrderId === order._id ? (
+                            <Loader2 size={14} className="animate-spin" />
+                          ) : (
+                            <>
+                              {expandedOrderId === order._id
+                                ? "Hide Details"
+                                : "View Details"}
+
+                              <ArrowRight
+                                size={14}
+                                className={
+                                  expandedOrderId === order._id
+                                    ? "rotate-90 transition"
+                                    : "transition"
+                                }
+                              />
+                            </>
+                          )}
+                        </button>
                       </div>
+
+                      {/* Expanded Order Details */}
+                      {expandedOrderId === order._id && (
+                        <div className="border-t border-border bg-cream/50 p-5 sm:p-6">
+                          {detailsLoading ? (
+                            <div className="flex items-center justify-center gap-3 py-8 text-sm text-muted">
+                              <Loader2 size={18} className="animate-spin" />
+                              Loading order details...
+                            </div>
+                          ) : detailsError ? (
+                            <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+                              {detailsError}
+                            </div>
+                          ) : selectedOrder?._id === order._id ? (
+                            <div className="space-y-5">
+                              <div>
+                                <h3 className="font-serif text-lg font-bold text-charcoal">
+                                  Order Details
+                                </h3>
+
+                                <p className="mt-1 text-xs text-muted">
+                                  Order #{selectedOrder._id.slice(-8).toUpperCase()}
+                                </p>
+                              </div>
+
+                              {/* Products Table */}
+                              <div className="overflow-x-auto rounded-xl border border-border bg-surface">
+                                <table className="w-full min-w-[480px] text-left text-xs">
+                                  <thead className="border-b border-border bg-cream">
+                                    <tr>
+                                      <th className="p-4 font-semibold text-muted">
+                                        Product
+                                      </th>
+                                      <th className="p-4 font-semibold text-muted">
+                                        Price
+                                      </th>
+                                      <th className="p-4 font-semibold text-muted">
+                                        Quantity
+                                      </th>
+                                      <th className="p-4 text-right font-semibold text-muted">
+                                        Subtotal
+                                      </th>
+                                    </tr>
+                                  </thead>
+
+                                  <tbody>
+                                    {selectedOrder.items.map((item, itemIndex) => (
+                                      <tr
+                                        key={`${getProductId(item.productId)}-${itemIndex}`}
+                                        className="border-b border-border last:border-0"
+                                      >
+                                        <td className="p-4 font-semibold text-charcoal">
+                                          {item.title}
+                                        </td>
+
+                                        <td className="p-4 text-muted">
+                                          {formatCurrency(item.price)}
+                                        </td>
+
+                                        <td className="p-4 text-muted">
+                                          {item.quantity}
+                                        </td>
+
+                                        <td className="p-4 text-right font-semibold text-charcoal">
+                                          {formatCurrency(
+                                            item.price * item.quantity,
+                                          )}
+                                        </td>
+                                      </tr>
+                                    ))}
+                                  </tbody>
+                                </table>
+                              </div>
+
+                              {/* Payment and Order Information */}
+                              <div className="grid gap-4 sm:grid-cols-2">
+                                <div className="rounded-xl border border-border bg-surface p-4">
+                                  <h4 className="mb-4 text-sm font-semibold text-charcoal">
+                                    Order Information
+                                  </h4>
+
+                                  <p className="text-xs text-muted">
+                                    Payment Status
+                                  </p>
+
+                                  <p className="mt-2 text-sm font-bold capitalize text-charcoal">
+                                    {selectedOrder.paymentStatus}
+                                  </p>
+
+                                  <p className="mt-4 text-xs text-muted">
+                                    Order Status
+                                  </p>
+
+                                  <p className="mt-2 text-sm font-bold capitalize text-charcoal">
+                                    {selectedOrder.status}
+                                  </p>
+
+                                  <p className="mt-4 text-xs text-muted">
+                                    Payment Method
+                                  </p>
+
+                                  <p className="mt-2 text-sm font-bold capitalize text-charcoal">
+                                    {selectedOrder.paymentMethod || "Not available"}
+                                  </p>
+
+                                  <p className="mt-4 text-xs text-muted">
+                                    Purchase Date
+                                  </p>
+
+                                  <p className="mt-2 text-sm font-bold text-charcoal">
+                                    {formatDate(selectedOrder.createdAt)}
+                                  </p>
+                                </div>
+
+                                {/* Order Summary */}
+                                <div className="rounded-xl border border-border bg-surface p-4">
+                                  <h4 className="mb-4 text-sm font-semibold text-charcoal">
+                                    Order Summary
+                                  </h4>
+
+                                  <div className="flex justify-between text-xs text-muted">
+                                    <span>Subtotal</span>
+                                    <span>
+                                      {formatCurrency(selectedOrder.subtotal)}
+                                    </span>
+                                  </div>
+
+                                  <div className="mt-3 flex justify-between text-xs text-muted">
+                                    <span>Discount</span>
+                                    <span>
+                                      {formatCurrency(selectedOrder.discount || 0)}
+                                    </span>
+                                  </div>
+
+                                  <div className="mt-3 flex justify-between text-xs text-muted">
+                                    <span>Platform Fee</span>
+                                    <span>
+                                      {formatCurrency(selectedOrder.platformFee || 0)}
+                                    </span>
+                                  </div>
+
+                                  <div className="my-4 border-t border-border" />
+
+                                  <div className="flex justify-between text-sm font-bold text-charcoal">
+                                    <span>Total Paid</span>
+                                    <span>
+                                      {formatCurrency(selectedOrder.total)}
+                                    </span>
+                                  </div>
+                                </div>
+                              </div>
+
+                              {/* Successful Payment Message */}
+                              {selectedOrder.paymentStatus === "paid" && (
+                                <div className="flex items-center gap-2 rounded-xl border border-green-200 bg-green-50 p-4 text-xs font-medium text-green-800">
+                                  <CheckCircle2 size={17} />
+                                  Your payment has been successfully confirmed.
+                                </div>
+                              )}
+                            </div>
+                          ) : null}
+                        </div>
+                      )}
                     </div>
                   ))
                 )}
@@ -611,6 +888,7 @@ export default function BuyerDashboardPage() {
                 <h2 className="font-serif text-xl font-bold text-charcoal">
                   Discover More
                 </h2>
+
                 <p className="mt-1 text-xs text-muted">
                   Explore digital products for your next creative project.
                 </p>
