@@ -10,7 +10,6 @@ import {
   Mail,
   MapPin,
   MessageCircle,
-  Send,
   CheckCircle2,
   AlertCircle,
   Loader2,
@@ -60,6 +59,17 @@ export default function ContactPage() {
     if (loading) return;
 
     setError("");
+
+    if (name.trim().length < 2) {
+      setError("Name must contain at least 2 characters.");
+      return;
+    }
+
+    if (message.trim().length < 10) {
+      setError("Message must contain at least 10 characters.");
+      return;
+    }
+
     setLoading(true);
 
     try {
@@ -71,7 +81,7 @@ export default function ContactPage() {
         body: JSON.stringify({
           name: name.trim(),
           email: email.trim(),
-          subject,
+          subject: subject.trim(),
           message: message.trim(),
           website,
         }),
@@ -81,7 +91,8 @@ export default function ContactPage() {
 
       if (!response.ok || !result?.success) {
         throw new Error(
-          result?.message || "Unable to send your message. Please try again."
+          result?.message ||
+            "Unable to send your message. Please try again."
         );
       }
 
@@ -165,7 +176,7 @@ export default function ContactPage() {
       {/* Contact Information and Form */}
       <section className="border-y border-border bg-white py-20">
         <div className="mx-auto grid max-w-7xl gap-12 px-5 sm:px-8 lg:grid-cols-[0.8fr_1.2fr] lg:gap-20">
-          {/* Contact Info */}
+          {/* Contact Information */}
           <div>
             <p className="text-xs font-semibold uppercase tracking-[0.2em] text-gold">
               Contact information
@@ -185,13 +196,12 @@ export default function ContactPage() {
                 <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-cream">
                   <Mail size={21} className="text-gold" />
                 </div>
+
                 <div>
                   <h3 className="font-semibold">Email support</h3>
                   <p className="mt-1 text-sm leading-6 text-muted">
-                    For general questions and support.
-                  </p>
-                  <p className="mt-2 text-sm font-medium">
-                    support@pixelmart.example
+                    Submit your message through our contact form.
+                    Our team will review your request.
                   </p>
                 </div>
               </div>
@@ -200,6 +210,7 @@ export default function ContactPage() {
                 <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-cream">
                   <Clock size={21} className="text-gold" />
                 </div>
+
                 <div>
                   <h3 className="font-semibold">Support hours</h3>
                   <p className="mt-1 text-sm leading-6 text-muted">
@@ -215,6 +226,7 @@ export default function ContactPage() {
                 <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-cream">
                   <MapPin size={21} className="text-gold" />
                 </div>
+
                 <div>
                   <h3 className="font-semibold">Our platform</h3>
                   <p className="mt-1 text-sm leading-6 text-muted">
@@ -229,10 +241,12 @@ export default function ContactPage() {
               <h3 className="font-serif text-xl">
                 Need quick answers?
               </h3>
+
               <p className="mt-2 text-sm leading-6 text-muted">
                 Check our frequently asked questions for helpful
                 information about the marketplace.
               </p>
+
               <a
                 href="#faq"
                 className="mt-4 inline-flex items-center gap-2 text-sm font-semibold transition hover:text-gold"
@@ -294,7 +308,7 @@ export default function ContactPage() {
                 )}
 
                 <form onSubmit={handleSubmit} className="mt-8 space-y-5">
-                  {/* Honeypot field */}
+                  {/* Honeypot */}
                   <div
                     aria-hidden="true"
                     className="absolute -left-[9999px] h-px w-px overflow-hidden"
@@ -320,12 +334,14 @@ export default function ContactPage() {
                     >
                       Your name
                     </label>
+
                     <input
                       id="contact-name"
                       type="text"
                       value={name}
                       onChange={(event) => setName(event.target.value)}
                       placeholder="Enter your name"
+                      minLength={2}
                       maxLength={100}
                       autoComplete="name"
                       required
@@ -341,6 +357,7 @@ export default function ContactPage() {
                     >
                       Email address
                     </label>
+
                     <input
                       id="contact-email"
                       type="email"
@@ -362,6 +379,7 @@ export default function ContactPage() {
                     >
                       Subject
                     </label>
+
                     <select
                       id="contact-subject"
                       value={subject}
@@ -388,17 +406,20 @@ export default function ContactPage() {
                     >
                       Your message
                     </label>
+
                     <textarea
                       id="contact-message"
                       value={message}
                       onChange={(event) => setMessage(event.target.value)}
                       placeholder="Write your message here..."
                       rows={6}
+                      minLength={10}
                       maxLength={5000}
                       required
                       disabled={loading}
                       className="w-full resize-y rounded-xl border border-border bg-white px-4 py-3.5 text-sm outline-none transition focus:border-gold disabled:opacity-60"
                     />
+
                     <p className="mt-2 text-right text-xs text-muted">
                       {message.length}/5000
                     </p>
@@ -464,6 +485,7 @@ export default function ContactPage() {
             >
               <summary className="flex cursor-pointer list-none items-center justify-between gap-4 font-semibold">
                 {faq.question}
+
                 <span className="text-xl text-gold transition group-open:rotate-45">
                   +
                 </span>
@@ -519,12 +541,15 @@ export default function ContactPage() {
             <Link href="/about" className="transition hover:text-gold">
               About
             </Link>
+
             <Link href="/contact" className="transition hover:text-gold">
               Contact
             </Link>
+
             <Link href="/privacy" className="transition hover:text-gold">
               Privacy
             </Link>
+
             <Link href="/terms" className="transition hover:text-gold">
               Terms
             </Link>

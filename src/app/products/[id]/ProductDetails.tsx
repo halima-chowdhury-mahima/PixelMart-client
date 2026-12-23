@@ -7,7 +7,6 @@ import {
   ArrowLeft,
   ArrowUpRight,
   Check,
-  Heart,
   Minus,
   Plus,
   ShieldCheck,
@@ -19,6 +18,8 @@ import {
   AlertCircle,
   RefreshCw,
   Download,
+  MessageSquare,
+  Send,
 } from "lucide-react";
 
 import { useCart } from "../../context/CartContext";
@@ -58,6 +59,43 @@ interface DownloadResponse {
   downloadUrl?: string;
 }
 
+interface OrderItem {
+  productId: string;
+  title: string;
+  quantity: number;
+}
+
+interface BuyerOrder {
+  _id: string;
+  paymentStatus: string;
+  status: string;
+  items: OrderItem[];
+  createdAt?: string;
+}
+
+interface OrderResponse {
+  success: boolean;
+  message?: string;
+  data: BuyerOrder[];
+}
+
+interface Review {
+  _id: string;
+  productId: string;
+  buyerId: string;
+  orderId: string;
+  rating: number;
+  comment: string;
+  isVerifiedPurchase: boolean;
+  createdAt?: string;
+}
+
+interface ReviewResponse {
+  success: boolean;
+  message?: string;
+  data: Review[] | Review;
+}
+
 export default function ProductDetailsPage({
   id,
 }: {
@@ -75,6 +113,23 @@ export default function ProductDetailsPage({
   const [downloadMessage, setDownloadMessage] = useState("");
   const [downloadError, setDownloadError] = useState("");
 
+  // Review states
+  const [reviews, setReviews] = useState<Review[]>([]);
+  const [reviewsLoading, setReviewsLoading] = useState(true);
+  const [reviewsError, setReviewsError] = useState("");
+
+  const [buyerOrders, setBuyerOrders] = useState<BuyerOrder[]>([]);
+  const [ordersLoading, setOrdersLoading] = useState(false);
+  const [selectedOrder, setSelectedOrder] = useState("");
+
+  const [selectedRating, setSelectedRating] = useState(5);
+  const [reviewComment, setReviewComment] = useState("");
+  const [reviewSubmitting, setReviewSubmitting] = useState(false);
+  const [reviewMessage, setReviewMessage] = useState("");
+  const [reviewError, setReviewError] = useState("");
+  const [isLoggedIn, setIsLoggedIn] = useState(false);
+
+  // Fetch product
   useEffect(() => {
     const controller = new AbortController();
 
@@ -122,6 +177,152 @@ export default function ProductDetailsPage({
     return () => controller.abort();
   }, [id]);
 
+  // Fetch reviews
+  const fetchReviews = async () => {
+    try {
+      setReviewsLoading(true);
+      setReviewsError("");
+
+      const response = await fetch(
+        `${API_URL}/api/reviews/product/${encodeURIComponent(id)}`,
+        { cache: "no-store" }
+      );
+
+      const result: ReviewResponse = await response.json();
+
+      if (!response.ok || !result.success) {
+        throw new Error(result.message || "Unable to load reviews.");
+      }
+
+      setReviews(Array.isArray(result.data) ? result.data : []);
+    } catch (err) {
+      setReviewsError(
+        err instanceof Error ? err.message : "Unable to load reviews."
+      );
+    } finally {
+      setReviewsLoading(false);
+    }
+  };
+
+  useEffect(() => {
+  const controller = new AbortController();
+
+  const loadReviews = async () => {
+    try {
+      const response = await fetch(
+        `${API_URL}/api/reviews/product/${encodeURIComponent(id)}`,
+        {
+          cache: "no-store",
+          signal: controller.signal,
+        }
+      );
+
+      const result: ReviewResponse = await response.json();
+
+      if (!response.ok || !result.success) {
+        throw new Error(result.message || "Unable to load reviews.");
+      }
+
+      setReviews(Array.isArray(result.data) ? result.data : []);
+      setReviewsError("");
+    } catch (err) {
+      if (err instanceof Error && err.name === "AbortError") return;
+
+      setReviewsError(
+        err instanceof Error ? err.message : "Unable to load reviews."
+      );
+    } finally {
+      if (!controller.signal.aborted) {
+        setReviewsLoading(false);
+      }
+    }
+  };
+
+  void loadReviews();
+
+  return () => controller.abort();
+}, [id]);
+
+  // Fetch eligible buyer orders
+  useEffect(() => {
+    let cancelled = false;
+
+    const fetchBuyerOrders = async () => {
+      try {
+        setOrdersLoading(true);
+
+        const tokenResult = await authClient.token();
+        const token = tokenResult.data?.token;
+
+        if (tokenResult.error || !token) {
+          if (!cancelled) {
+            setIsLoggedIn(false);
+            setBuyerOrders([]);
+          }
+          return;
+        }
+
+        if (!cancelled) {
+          setIsLoggedIn(true);
+        }
+
+        const response = await fetch(`${API_URL}/api/orders`, {
+          method: "GET",
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+          cache: "no-store",
+        });
+
+        const result: OrderResponse = await response.json();
+
+        if (!response.ok || !result.success) {
+          throw new Error(result.message || "Unable to load your orders.");
+        }
+
+        if (!cancelled) {
+          const eligibleOrders = (result.data || []).filter(
+            (order) =>
+              order.paymentStatus === "paid" &&
+              order.items?.some(
+                (item) => String(item.productId) === String(id)
+              )
+          );
+
+          setBuyerOrders(eligibleOrders);
+        }
+      } catch {
+        if (!cancelled) {
+          setBuyerOrders([]);
+        }
+      } finally {
+        if (!cancelled) {
+          setOrdersLoading(false);
+        }
+      }
+    };
+
+    void fetchBuyerOrders();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [id]);
+
+  const hasAlreadyReviewed = reviews.some(
+    (review) => review.productId === id
+  );
+
+  const eligibleOrder = buyerOrders.find(
+    (order) => order._id === selectedOrder
+  );
+
+  const canReview =
+    isLoggedIn &&
+    buyerOrders.length > 0 &&
+    !hasAlreadyReviewed;
+
+  // Add to cart
   const handleAddToCart = () => {
     if (!product) return;
 
@@ -142,6 +343,7 @@ export default function ProductDetailsPage({
     }, 1800);
   };
 
+  // Secure download
   const handleDownload = async () => {
     if (!product || downloadLoading) return;
 
@@ -150,7 +352,6 @@ export default function ProductDetailsPage({
       setDownloadMessage("");
       setDownloadError("");
 
-      // Get JWT from Better Auth
       const tokenResult = await authClient.token();
       const token = tokenResult.data?.token;
 
@@ -158,7 +359,6 @@ export default function ProductDetailsPage({
         throw new Error("Please sign in before downloading.");
       }
 
-      // Ask backend to verify purchase and generate private R2 URL
       const response = await fetch(
         `${API_URL}/api/products/${encodeURIComponent(product._id)}/download`,
         {
@@ -180,7 +380,6 @@ export default function ProductDetailsPage({
 
       setDownloadMessage("Your secure download link is ready.");
 
-      // Redirect to the temporary private download URL
       window.location.assign(result.downloadUrl);
     } catch (err) {
       setDownloadError(
@@ -190,6 +389,94 @@ export default function ProductDetailsPage({
       );
     } finally {
       setDownloadLoading(false);
+    }
+  };
+
+  // Submit review
+  const handleSubmitReview = async (
+    event: React.FormEvent<HTMLFormElement>
+  ) => {
+    event.preventDefault();
+
+    if (!selectedOrder) {
+      setReviewError("Please select your purchased order.");
+      return;
+    }
+
+    if (!reviewComment.trim() || reviewComment.trim().length < 3) {
+      setReviewError("Your review must contain at least 3 characters.");
+      return;
+    }
+
+    if (reviewComment.trim().length > 2000) {
+      setReviewError("Your review cannot exceed 2000 characters.");
+      return;
+    }
+
+    if (!eligibleOrder) {
+      setReviewError("Please select a valid paid order.");
+      return;
+    }
+
+    try {
+      setReviewSubmitting(true);
+      setReviewError("");
+      setReviewMessage("");
+
+      const tokenResult = await authClient.token();
+      const token = tokenResult.data?.token;
+
+      if (tokenResult.error || !token) {
+        throw new Error("Please sign in to submit a review.");
+      }
+
+      const response = await fetch(`${API_URL}/api/reviews`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          productId: id,
+          orderId: selectedOrder,
+          rating: selectedRating,
+          comment: reviewComment.trim(),
+        }),
+      });
+
+      const result = await response.json();
+
+      if (!response.ok || !result.success) {
+        throw new Error(result.message || "Failed to submit your review.");
+      }
+
+      setReviewMessage("Your review has been submitted successfully!");
+      setReviewComment("");
+      setSelectedRating(5);
+      setSelectedOrder("");
+
+      await fetchReviews();
+
+      // Refresh product rating and review count
+      const productResponse = await fetch(
+        `${API_URL}/api/products/${encodeURIComponent(id)}`,
+        { cache: "no-store" }
+      );
+
+      const productResult: ProductResponse =
+        await productResponse.json();
+
+      if (productResponse.ok && productResult.success) {
+        setProduct(productResult.data);
+      }
+    } catch (err) {
+      setReviewError(
+        err instanceof Error
+          ? err.message
+          : "Unable to submit your review."
+      );
+    } finally {
+      setReviewSubmitting(false);
     }
   };
 
@@ -363,7 +650,6 @@ export default function ProductDetailsPage({
               )}
             </div>
 
-            {/* Product information */}
             <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3">
               {[
                 "Digital download",
@@ -632,6 +918,319 @@ export default function ProductDetailsPage({
               <p className="mt-7 text-sm text-muted">
                 No tags have been added to this product yet.
               </p>
+            )}
+          </div>
+        </div>
+      </section>
+
+      {/* Customer Reviews */}
+      <section className="border-t border-border bg-cream">
+        <div className="mx-auto max-w-[1440px] px-6 py-16 lg:px-12 lg:py-20">
+          <div className="flex flex-col justify-between gap-5 sm:flex-row sm:items-end">
+            <div>
+              <p className="text-[10px] font-semibold tracking-[0.2em] text-gold">
+                CUSTOMER FEEDBACK
+              </p>
+
+              <h2 className="mt-4 font-serif text-4xl sm:text-5xl">
+                Reviews from buyers.
+              </h2>
+
+              <p className="mt-4 text-sm text-muted">
+                Genuine feedback from customers who purchased this product.
+              </p>
+            </div>
+
+            <div className="flex items-center gap-3">
+              <Star size={24} className="fill-gold text-gold" />
+
+              <div>
+                <p className="font-serif text-3xl">
+                  {product.averageRating.toFixed(1)}
+                </p>
+                <p className="text-xs text-muted">
+                  {product.reviewCount} total reviews
+                </p>
+              </div>
+            </div>
+          </div>
+
+          {/* Review Form */}
+          <div className="mt-12 border border-border bg-surface p-6 sm:p-9">
+            <div className="flex items-center gap-3">
+              <MessageSquare size={20} className="text-gold" />
+
+              <h3 className="font-serif text-2xl">
+                Write a review
+              </h3>
+            </div>
+
+            {hasAlreadyReviewed ? (
+              <div className="mt-6 border border-[#D8E6D8] bg-[#F2F7F0] p-5">
+                <div className="flex items-center gap-3 text-sm text-green-800">
+                  <Check size={19} />
+                  You have already reviewed this product.
+                </div>
+                <p className="mt-2 text-xs leading-6 text-green-800">
+                  Thank you for sharing your experience with other buyers.
+                </p>
+              </div>
+            ) : !isLoggedIn ? (
+              <div className="mt-6 border border-border bg-cream p-5">
+                <p className="text-sm text-muted">
+                  Please sign in and purchase this product before writing a review.
+                </p>
+                <Link
+                  href={`/login?redirect=${encodeURIComponent(`/products/${id}`)}`}
+                  className="mt-4 inline-flex items-center gap-2 bg-charcoal px-5 py-3 text-xs font-semibold text-white transition hover:bg-gold"
+                >
+                  SIGN IN TO REVIEW
+                  <ArrowUpRight size={15} />
+                </Link>
+              </div>
+            ) : ordersLoading ? (
+              <div className="mt-6 flex items-center gap-3 text-sm text-muted">
+                <Loader2 size={18} className="animate-spin text-gold" />
+                Checking your purchases...
+              </div>
+            ) : buyerOrders.length === 0 ? (
+              <div className="mt-6 border border-border bg-cream p-5">
+                <p className="text-sm text-muted">
+                  You can review this product after completing a successful purchase.
+                </p>
+                <Link
+                  href="/explore"
+                  className="mt-4 inline-flex items-center gap-2 text-xs font-semibold text-gold hover:text-charcoal"
+                >
+                  EXPLORE PRODUCTS
+                  <ArrowUpRight size={15} />
+                </Link>
+              </div>
+            ) : (
+              <form onSubmit={handleSubmitReview} className="mt-7 space-y-6">
+                <div>
+                  <label
+                    htmlFor="reviewOrder"
+                    className="mb-3 block text-xs font-semibold"
+                  >
+                    Select your purchased order
+                  </label>
+
+                  <select
+                    id="reviewOrder"
+                    value={selectedOrder}
+                    onChange={(event) => setSelectedOrder(event.target.value)}
+                    required
+                    className="w-full border border-border bg-cream px-4 py-4 text-sm outline-none transition focus:border-gold"
+                  >
+                    <option value="">Choose an order</option>
+                    {buyerOrders.map((order) => (
+                      <option key={order._id} value={order._id}>
+                        Order #{order._id.slice(-8).toUpperCase()}
+                        {order.createdAt
+                          ? ` — ${new Date(order.createdAt).toLocaleDateString()}`
+                          : ""}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <p className="mb-3 text-xs font-semibold">
+                    Your rating
+                  </p>
+
+                  <div className="flex items-center gap-2">
+                    {[1, 2, 3, 4, 5].map((rating) => (
+                      <button
+                        key={rating}
+                        type="button"
+                        onClick={() => setSelectedRating(rating)}
+                        aria-label={`Rate ${rating} out of 5`}
+                        className="transition hover:scale-110"
+                      >
+                        <Star
+                          size={29}
+                          className={
+                            rating <= selectedRating
+                              ? "fill-gold text-gold"
+                              : "text-border"
+                          }
+                        />
+                      </button>
+                    ))}
+
+                    <span className="ml-2 text-xs text-muted">
+                      {selectedRating} out of 5
+                    </span>
+                  </div>
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="reviewComment"
+                    className="mb-3 block text-xs font-semibold"
+                  >
+                    Your experience
+                  </label>
+
+                  <textarea
+                    id="reviewComment"
+                    value={reviewComment}
+                    onChange={(event) => setReviewComment(event.target.value)}
+                    rows={5}
+                    minLength={3}
+                    maxLength={2000}
+                    required
+                    placeholder="Tell other buyers what you liked about this product..."
+                    className="w-full resize-y border border-border bg-cream px-4 py-4 text-sm leading-7 outline-none transition placeholder:text-muted/70 focus:border-gold"
+                  />
+
+                  <p className="mt-2 text-right text-[10px] text-muted">
+                    {reviewComment.length}/2000 characters
+                  </p>
+                </div>
+
+                {reviewError && (
+                  <p className="flex items-start gap-2 text-xs leading-6 text-red-600">
+                    <AlertCircle size={16} className="mt-0.5 shrink-0" />
+                    {reviewError}
+                  </p>
+                )}
+
+                {reviewMessage && (
+                  <p className="flex items-center gap-2 text-xs text-green-700">
+                    <Check size={16} />
+                    {reviewMessage}
+                  </p>
+                )}
+
+                <button
+                  type="submit"
+                  disabled={reviewSubmitting || !selectedOrder}
+                  className="flex w-full items-center justify-center gap-3 bg-charcoal px-6 py-5 text-xs font-semibold tracking-wide text-white transition hover:bg-gold disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
+                >
+                  {reviewSubmitting ? (
+                    <>
+                      <Loader2 size={17} className="animate-spin" />
+                      SUBMITTING REVIEW...
+                    </>
+                  ) : (
+                    <>
+                      <Send size={16} />
+                      SUBMIT YOUR REVIEW
+                    </>
+                  )}
+                </button>
+              </form>
+            )}
+          </div>
+
+          {/* Review List */}
+          <div className="mt-14">
+            <div className="mb-7 flex items-center justify-between gap-4">
+              <h3 className="font-serif text-3xl">
+                Customer reviews
+              </h3>
+
+              <button
+                type="button"
+                onClick={() => void fetchReviews()}
+                disabled={reviewsLoading}
+                className="flex items-center gap-2 text-xs text-muted transition hover:text-gold disabled:opacity-50"
+              >
+                <RefreshCw
+                  size={14}
+                  className={reviewsLoading ? "animate-spin" : ""}
+                />
+                Refresh
+              </button>
+            </div>
+
+            {reviewsLoading ? (
+              <div className="flex items-center gap-3 py-10 text-sm text-muted">
+                <Loader2 size={20} className="animate-spin text-gold" />
+                Loading customer reviews...
+              </div>
+            ) : reviewsError ? (
+              <div className="border border-border bg-surface p-6">
+                <p className="text-sm text-red-600">{reviewsError}</p>
+                <button
+                  type="button"
+                  onClick={() => void fetchReviews()}
+                  className="mt-4 text-xs font-semibold text-gold hover:text-charcoal"
+                >
+                  TRY AGAIN
+                </button>
+              </div>
+            ) : reviews.length === 0 ? (
+              <div className="border border-border bg-surface px-6 py-12 text-center">
+                <MessageSquare
+                  size={30}
+                  className="mx-auto text-gold"
+                />
+                <h4 className="mt-4 font-serif text-2xl">
+                  No reviews yet
+                </h4>
+                <p className="mt-3 text-sm text-muted">
+                  Be the first verified buyer to share your experience.
+                </p>
+              </div>
+            ) : (
+              <div className="grid gap-5">
+                {reviews.map((review) => (
+                  <article
+                    key={review._id}
+                    className="border border-border bg-surface p-6 sm:p-8"
+                  >
+                    <div className="flex flex-wrap items-start justify-between gap-4">
+                      <div>
+                        <div className="flex items-center gap-1">
+                          {[1, 2, 3, 4, 5].map((star) => (
+                            <Star
+                              key={star}
+                              size={15}
+                              className={
+                                star <= review.rating
+                                  ? "fill-gold text-gold"
+                                  : "text-border"
+                              }
+                            />
+                          ))}
+                        </div>
+
+                        <p className="mt-3 text-xs font-semibold">
+                          Verified customer
+                        </p>
+                      </div>
+
+                      {review.createdAt && (
+                        <time className="text-[10px] text-muted">
+                          {new Date(review.createdAt).toLocaleDateString(
+                            undefined,
+                            {
+                              year: "numeric",
+                              month: "short",
+                              day: "numeric",
+                            }
+                          )}
+                        </time>
+                      )}
+                    </div>
+
+                    <p className="mt-5 whitespace-pre-line text-sm leading-8 text-muted">
+                      {review.comment}
+                    </p>
+
+                    {review.isVerifiedPurchase && (
+                      <div className="mt-5 inline-flex items-center gap-2 border border-border bg-cream px-3 py-2 text-[10px] font-semibold text-gold">
+                        <ShieldCheck size={14} />
+                        VERIFIED PURCHASE
+                      </div>
+                    )}
+                  </article>
+                ))}
+              </div>
             )}
           </div>
         </div>
