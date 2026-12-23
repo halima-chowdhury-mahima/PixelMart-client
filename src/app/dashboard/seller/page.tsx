@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import ProfileAvatar from "@/app/components/ProfileAvatar";
+import NotificationBell from "@/app/components/NotificationBell";
 import { authClient } from "@/lib/auth-client";
 
 import {
@@ -790,21 +791,23 @@ export default function SellerDashboardPage() {
             </div>
 
             <div className="flex items-center gap-3">
-              <button
-                type="button"
-                onClick={() => setReloadKey((value) => value + 1)}
-                disabled={loading}
-                aria-label="Refresh dashboard"
-                className="flex h-10 w-10 items-center justify-center rounded-full border border-border text-charcoal transition hover:bg-cream disabled:opacity-50"
-              >
-                <RefreshCw
-                  size={16}
-                  className={loading ? "animate-spin" : ""}
-                />
-              </button>
+  <NotificationBell />
 
-              <ProfileAvatar size={40} className="border border-border" />
-            </div>
+  <button
+    type="button"
+    onClick={() => setReloadKey((value) => value + 1)}
+    disabled={loading}
+    aria-label="Refresh dashboard"
+    className="flex h-10 w-10 items-center justify-center rounded-full border border-border text-charcoal transition hover:bg-cream disabled:opacity-50"
+  >
+    <RefreshCw
+      size={16}
+      className={loading ? "animate-spin" : ""}
+    />
+  </button>
+
+  <ProfileAvatar size={40} className="border border-border" />
+</div>
           </header>
 
           <div className="mx-auto max-w-7xl space-y-8 px-5 py-8 sm:px-8">
