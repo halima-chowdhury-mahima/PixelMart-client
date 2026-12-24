@@ -15,6 +15,7 @@ import {
   Package,
   RefreshCw,
   AlertCircle,
+  File,
 } from "lucide-react";
 
 const API_URL = (
@@ -29,6 +30,7 @@ type Product = {
   price: number;
   compareAtPrice?: number;
   thumbnail: string;
+  fileType?: string;
   totalSales?: number;
   averageRating?: number;
   reviewCount?: number;
@@ -51,6 +53,7 @@ type ProductsResponse = {
   message?: string;
   data?: Product[];
   categories?: string[];
+  fileTypes?: string[];
   pagination?: Pagination;
 };
 
@@ -76,14 +79,32 @@ const formatPrice = (price: number) =>
     currency: "USD",
   }).format(price);
 
+const formatFileType = (fileType: string) => {
+  const normalized = fileType.trim();
+
+  if (!normalized) return "Other";
+
+  return normalized
+    .replace(/^application\//i, "")
+    .replace(/^image\//i, "")
+    .replace(/^text\//i, "")
+    .replace(/^audio\//i, "")
+    .replace(/^video\//i, "")
+    .replace(/^x-/, "")
+    .replace(/[-_]/g, " ")
+    .toUpperCase();
+};
+
 export default function ExplorePage() {
   const [products, setProducts] = useState<Product[]>([]);
   const [categories, setCategories] = useState<string[]>([]);
+  const [fileTypes, setFileTypes] = useState<string[]>([]);
   const [pagination, setPagination] =
     useState<Pagination>(DEFAULT_PAGINATION);
 
   const [search, setSearch] = useState("");
   const [activeCategory, setActiveCategory] = useState("All");
+  const [activeFileType, setActiveFileType] = useState("all");
   const [sort, setSort] = useState("newest");
   const [minPrice, setMinPrice] = useState("");
   const [maxPrice, setMaxPrice] = useState("");
@@ -134,6 +155,10 @@ export default function ExplorePage() {
           params.set("category", activeCategory);
         }
 
+        if (activeFileType !== "all") {
+          params.set("fileType", activeFileType);
+        }
+
         if (minPrice !== "") {
           params.set("minPrice", minPrice);
         }
@@ -173,8 +198,13 @@ export default function ExplorePage() {
           : [];
 
         setProducts(productList);
+
         setCategories(
           Array.isArray(result.categories) ? result.categories : []
+        );
+
+        setFileTypes(
+          Array.isArray(result.fileTypes) ? result.fileTypes : []
         );
 
         setPagination(
@@ -210,6 +240,7 @@ export default function ExplorePage() {
       sort,
       search,
       activeCategory,
+      activeFileType,
       minPrice,
       maxPrice,
       minRating,
@@ -233,6 +264,7 @@ export default function ExplorePage() {
   const resetFilters = () => {
     setSearch("");
     setActiveCategory("All");
+    setActiveFileType("all");
     setSort("newest");
     setMinPrice("");
     setMaxPrice("");
@@ -256,6 +288,7 @@ export default function ExplorePage() {
 
   const activeFilterCount = [
     activeCategory !== "All",
+    activeFileType !== "all",
     Boolean(minPrice),
     Boolean(maxPrice),
     minRating !== "0",
@@ -442,6 +475,32 @@ export default function ExplorePage() {
                   </button>
                 ))}
               </div>
+            </div>
+
+            {/* File Type */}
+            <div className="border-b border-[#eee5d7] py-6">
+              <h4 className="mb-4 flex items-center gap-2 text-sm font-bold">
+                <File size={16} className="text-[#a58a5b]" />
+                File Type
+              </h4>
+
+              <select
+                value={activeFileType}
+                onChange={(event) => {
+                  setActiveFileType(event.target.value);
+                  setPage(1);
+                }}
+                className="w-full rounded-lg border border-[#e8ddca] bg-white px-3 py-3 text-sm outline-none focus:border-[#b58a3b]"
+                aria-label="Filter by file type"
+              >
+                <option value="all">All File Types</option>
+
+                {fileTypes.map((fileType) => (
+                  <option key={fileType} value={fileType}>
+                    {formatFileType(fileType)}
+                  </option>
+                ))}
+              </select>
             </div>
 
             {/* Price */}
