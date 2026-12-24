@@ -35,6 +35,7 @@ interface Review {
   };
 }
 
+
 interface ReviewsResponse {
   success: boolean;
   reviews: Review[];
@@ -48,8 +49,18 @@ interface ReviewsResponse {
     _id: number;
     count: number;
   }[];
+  stats?: {
+    total: number;
+    verified: number;
+    averageRating: number;
+    ratingCounts: {
+      rating: number;
+      count: number;
+    }[];
+  };
   message?: string;
 }
+
 
 async function readApiResponse(response: Response) {
   const text = await response.text();
