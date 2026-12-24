@@ -146,7 +146,7 @@ export default function ContactPage() {
 
           <Link
             href="/register"
-            className="rounded-full bg-charcoal px-5 py-2.5 text-sm font-medium text-white transition hover:bg-gold"
+            className="mt-8 inline-flex items-center gap-2 rounded-full bg-[#7f6e1c] px-7 py-4 text-sm font-semibold text-white transition-colors duration-200 hover:bg-[#A58B65]"
           >
             Get Started
           </Link>
@@ -514,7 +514,7 @@ export default function ContactPage() {
           <div className="mt-8 flex flex-wrap justify-center gap-4">
             <Link
               href="/explore"
-              className="inline-flex items-center gap-2 rounded-full bg-charcoal px-7 py-4 text-sm font-semibold text-white transition hover:bg-gold"
+              className="mt-8 inline-flex items-center gap-2 rounded-full bg-[#877724] px-7 py-4 text-sm font-semibold text-white transition-colors duration-200 hover:bg-[#A58B65]"
             >
               Explore Products
               <ArrowRight size={17} />

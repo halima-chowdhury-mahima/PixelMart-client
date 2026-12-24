@@ -715,7 +715,7 @@ export default function ExplorePage() {
 
                           <Link
                             href={`/products/${product._id}`}
-                            className="inline-flex items-center gap-2 rounded-xl bg-[#96723d] px-4 py-3 text-xs font-semibold text-white transition hover:bg-[#a57b32]"
+                            className="inline-flex items-center gap-2 rounded-xl bg-[#beab29] px-4 py-3 text-xs font-semibold text-white transition hover:bg-[#a57b32]"
                           >
                             View Details
                             <ShoppingBag size={14} />

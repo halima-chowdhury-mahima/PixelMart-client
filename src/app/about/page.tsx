@@ -73,7 +73,7 @@ export default function AboutPage() {
 
           <Link
             href="/register"
-            className="rounded-full bg-charcoal px-5 py-2.5 text-sm font-medium text-white transition hover:bg-gold"
+            className="rounded-full bg-[#84762c] px-5 py-2.5 text-sm font-medium text-white transition-colors duration-200 hover:bg-[#A58B65]"
           >
             Get Started
           </Link>
@@ -103,7 +103,7 @@ export default function AboutPage() {
             <div className="mt-9 flex flex-wrap gap-4">
               <Link
                 href="/explore"
-                className="inline-flex items-center gap-3 rounded-full bg-charcoal px-7 py-4 text-sm font-semibold text-white transition hover:bg-gold"
+                className="inline-flex items-center gap-3 rounded-full bg-[#978111] px-7 py-4 text-sm font-semibold text-white transition-colors duration-200 hover:bg-[#A58B65]"
               >
                 Explore Products
                 <ArrowUpRight size={17} />
@@ -111,7 +111,7 @@ export default function AboutPage() {
 
               <Link
                 href="/become-seller"
-                className="inline-flex items-center gap-2 rounded-full border border-border px-7 py-4 text-sm font-semibold transition hover:border-charcoal"
+                className="inline-flex items-center gap-2 rounded-full border border-[#d8ad62] px-7 py-4 text-sm font-semibold transition-colors duration-200 hover:border-[#585440]"
               >
                 Become a Seller
               </Link>
@@ -221,7 +221,7 @@ export default function AboutPage() {
 
             <Link
               href="/explore"
-              className="mt-8 inline-flex items-center gap-2 rounded-full bg-charcoal px-7 py-4 text-sm font-semibold text-white transition hover:bg-gold"
+              className="mt-8 inline-flex items-center gap-2 rounded-full bg-[#937f18] px-7 py-4 text-sm font-semibold text-white transition-colors duration-200 hover:bg-[#A58B65]"
             >
               Browse Marketplace
               <ArrowRight size={17} />
