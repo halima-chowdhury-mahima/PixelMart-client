@@ -1303,6 +1303,17 @@ export default function Home() {
 
               <div className="mt-4 flex items-center gap-3">
                 <a
+                  href="https://www.facebook.com/"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label="Facebook"
+                  title="Facebook"
+                  className="flex h-10 w-10 items-center justify-center rounded-full border border-[#DCD4C7] bg-[#F8F6F1] text-[#292821] transition hover:-translate-y-1 hover:border-[#A58B65] hover:bg-[#292821] hover:text-white"
+                >
+                  <span className="text-lg font-bold">f</span>
+                </a>
+
+                <a
   href="https://github.com/halima-chowdhury-mahima"
   target="_blank"
   rel="noopener noreferrer"
@@ -1321,6 +1332,17 @@ export default function Home() {
     <path d="M12 .9a11.1 11.1 0 0 0-3.51 21.63c.56.1.76-.24.76-.54v-2.08c-3.1.67-3.76-1.32-3.76-1.32-.5-1.28-1.23-1.62-1.23-1.62-1.01-.69.08-.68.08-.68 1.12.08 1.71 1.15 1.71 1.15.99 1.7 2.6 1.21 3.23.93.1-.72.39-1.21.7-1.49-2.47-.28-5.06-1.24-5.06-5.5 0-1.21.43-2.2 1.14-2.97-.12-.28-.5-1.41.11-2.94 0 0 .93-.3 3.05 1.13a10.6 10.6 0 0 1 5.55 0c2.12-1.43 3.05-1.13 3.05-1.13.61 1.53.23 2.66.11 2.94.71.77 1.14 1.76 1.14 2.97 0 4.27-2.59 5.21-5.07 5.49.4.35.75 1.02.75 2.06v3.06c0 .3.2.65.77.54A11.1 11.1 0 0 0 12 .9Z" />
   </svg>
 </a>
+
+                <a
+                  href="https://www.linkedin.com/in/halima-chowdhury-mahima/"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label="LinkedIn"
+                  title="LinkedIn"
+                  className="flex h-10 w-10 items-center justify-center rounded-full border border-[#DCD4C7] bg-[#F8F6F1] text-[#292821] transition hover:-translate-y-1 hover:border-[#A58B65] hover:bg-[#292821] hover:text-white"
+                >
+                  <span className="text-sm font-bold">in</span>
+                </a>
               </div>
             </div>
           </div>
@@ -1360,7 +1382,7 @@ export default function Home() {
               INFORMATION
             </h3>
 
-            <div className="mt-6 flex flex-col gap-4 text-[11px] text-[#6e6b62]">
+            <div className="mt-6 flex flex-col gap-4 text-[11px] text-[#77746B]">
               <Link
                 href="/contact"
                 className="transition hover:text-[#A58B65]"
