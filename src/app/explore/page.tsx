@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
@@ -25,6 +24,7 @@ const API_URL = (
 type Product = {
   _id: string;
   title: string;
+  sellerName?: string;
   description: string;
   category: string;
   price: number;
@@ -740,6 +740,15 @@ export default function ExplorePage() {
                             {product.title}
                           </h3>
                         </Link>
+
+                        {/* Seller / Store Name */}
+                        <p className="mt-1 text-xs font-medium text-[#a58a5b]">
+                          by{" "}
+                          <span className="font-semibold text-[#8b7045]">
+                            {product.sellerName?.trim() ||
+                              "Independent Seller"}
+                          </span>
+                        </p>
 
                         <p className="mt-2 line-clamp-2 min-h-10 text-sm leading-5 text-[#857a69]">
                           {product.description}

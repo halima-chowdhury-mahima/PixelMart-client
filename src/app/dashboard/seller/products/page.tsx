@@ -22,6 +22,7 @@ import {
   UploadCloud,
   X,
   XCircle,
+  Store,
 } from "lucide-react";
 import { authClient } from "@/lib/auth-client";
 
@@ -47,6 +48,7 @@ type ProductStatus = "pending" | "approved" | "rejected";
 type Product = {
   _id: string;
   title: string;
+  sellerName?: string;
   slug?: string;
   shortDescription?: string;
   description: string;
@@ -77,6 +79,7 @@ type ApiResponse<T> = {
 
 type ProductForm = {
   title: string;
+  sellerName: string;
   shortDescription: string;
   description: string;
   category: string;
@@ -88,6 +91,7 @@ type ProductForm = {
 
 const emptyForm: ProductForm = {
   title: "",
+  sellerName: "",
   shortDescription: "",
   description: "",
   category: "",
@@ -209,7 +213,8 @@ export default function SellerProductsPage() {
 
       const matchesSearch =
         product.title.toLowerCase().includes(query) ||
-        product.category.toLowerCase().includes(query);
+        product.category.toLowerCase().includes(query) ||
+        (product.sellerName || "").toLowerCase().includes(query);
 
       const matchesFilter = filter === "all" || product.status === filter;
 
@@ -238,6 +243,7 @@ export default function SellerProductsPage() {
 
     setForm({
       title: product.title,
+      sellerName: product.sellerName || "",
       shortDescription: product.shortDescription || "",
       description: product.description,
       category: product.category,
@@ -308,7 +314,11 @@ export default function SellerProductsPage() {
       return;
     }
 
-    if (!["image/jpeg", "image/png", "image/webp", "image/gif"].includes(file.type)) {
+    if (
+      !["image/jpeg", "image/png", "image/webp", "image/gif"].includes(
+        file.type
+      )
+    ) {
       setError("Thumbnail must be JPG, PNG, WebP or GIF.");
       return;
     }
@@ -357,7 +367,9 @@ export default function SellerProductsPage() {
       result.thumbnail;
 
     if (!imageUrl) {
-      throw new Error("Thumbnail upload succeeded but no image URL was returned.");
+      throw new Error(
+        "Thumbnail upload succeeded but no image URL was returned."
+      );
     }
 
     return imageUrl;
@@ -459,6 +471,14 @@ export default function SellerProductsPage() {
         throw new Error("Product title is required.");
       }
 
+      if (!form.sellerName.trim()) {
+        throw new Error("Seller / Store Name is required.");
+      }
+
+      if (form.sellerName.trim().length > 60) {
+        throw new Error("Seller / Store Name cannot exceed 60 characters.");
+      }
+
       if (!form.shortDescription.trim()) {
         throw new Error("Short description is required.");
       }
@@ -491,7 +511,9 @@ export default function SellerProductsPage() {
         compareAtPrice !== undefined &&
         compareAtPrice <= price
       ) {
-        throw new Error("Compare-at price must be higher than the regular price.");
+        throw new Error(
+          "Compare-at price must be higher than the regular price."
+        );
       }
 
       const token = await getToken();
@@ -508,6 +530,7 @@ export default function SellerProductsPage() {
 
       const payload: Record<string, unknown> = {
         title: form.title.trim(),
+        sellerName: form.sellerName.trim(),
         shortDescription: form.shortDescription.trim(),
         description: form.description.trim(),
         category: form.category.trim(),
@@ -813,6 +836,9 @@ export default function SellerProductsPage() {
                               {product.title}
                             </p>
                             <p className="mt-1 text-xs text-slate-400">
+                              {product.sellerName || "Store name not set"}
+                            </p>
+                            <p className="mt-1 text-xs text-slate-400">
                               ID: {product._id.slice(-8)}
                             </p>
                           </div>
@@ -928,6 +954,30 @@ export default function SellerProductsPage() {
                     placeholder="e.g. Modern Portfolio Website Template"
                     className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm outline-none focus:border-[#c49b3c]"
                   />
+                </div>
+
+                {/* Seller / Store Name */}
+                <div>
+                  <label className="mb-2 flex items-center gap-2 text-sm font-semibold text-slate-700">
+                    <Store size={16} className="text-[#a77d25]" />
+                    Seller / Store Name *
+                  </label>
+                  <input
+                    required
+                    maxLength={60}
+                    value={form.sellerName}
+                    onChange={(event) =>
+                      updateField("sellerName", event.target.value)
+                    }
+                    placeholder="e.g. Mahima Digital Studio"
+                    className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm outline-none focus:border-[#c49b3c]"
+                  />
+                  <p className="mt-1 text-xs text-slate-400">
+                    This name will appear publicly on your product listing. Maximum 60 characters.
+                  </p>
+                  <p className="mt-1 text-right text-xs text-slate-400">
+                    {form.sellerName.length}/60
+                  </p>
                 </div>
 
                 <div>

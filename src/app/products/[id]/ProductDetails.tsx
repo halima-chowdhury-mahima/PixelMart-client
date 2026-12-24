@@ -32,6 +32,7 @@ const API_URL = (
 interface Product {
   _id: string;
   title: string;
+  sellerName?: string;
   slug: string;
   description: string;
   category: string;
@@ -711,16 +712,16 @@ export default function ProductDetailsPage({
               </span>
             </div>
 
-            {/* Creator */}
-            <div className="mt-8">
-              <p className="text-[10px] tracking-[0.18em] text-muted">
-                CREATED BY
-              </p>
+          {/* Seller / Store Name */}
+<div className="mt-8">
+  <p className="text-[10px] tracking-[0.18em] text-muted">
+    SOLD BY
+  </p>
 
-              <p className="mt-2 font-serif text-xl">
-                Independent Creator
-              </p>
-            </div>
+  <p className="mt-2 font-serif text-xl">
+    {product.sellerName?.trim() || "Independent Seller"}
+  </p>
+</div>
 
             {/* Price */}
             <div className="mt-8 flex flex-wrap items-end gap-4">
