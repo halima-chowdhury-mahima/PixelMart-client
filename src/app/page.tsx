@@ -1,9 +1,13 @@
-
 "use client";
 
 import NotificationBell from "./components/NotificationBell";
 import AIRecommendations from "./components/AIRecommendations";
-import { useEffect, useMemo, useState } from "react";
+import {
+  useEffect,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   ArrowRight,
@@ -25,6 +29,8 @@ import {
   RefreshCw,
   PackageSearch,
   AlertCircle,
+  Sun,
+  Moon,
 } from "lucide-react";
 import Link from "next/link";
 
@@ -33,6 +39,28 @@ const API_URL = (
 ).replace(/\/+$/, "");
 
 const CURRENT_YEAR = 2026;
+
+// Home-page theme subscription. The server snapshot stays light for hydration;
+// the browser snapshot reads the saved preference after hydration.
+const subscribeToTheme = (callback: () => void) => {
+  window.addEventListener("storage", callback);
+  window.addEventListener("pixelmart-theme-change", callback);
+
+  return () => {
+    window.removeEventListener("storage", callback);
+    window.removeEventListener("pixelmart-theme-change", callback);
+  };
+};
+
+const getThemeSnapshot = () => {
+  try {
+    return window.localStorage.getItem("pixelmart-home-theme") === "dark";
+  } catch {
+    return false;
+  }
+};
+
+const getServerThemeSnapshot = () => false;
 
 interface Product {
   _id: string;
@@ -186,15 +214,32 @@ export default function Home() {
   const [error, setError] = useState("");
   const [retry, setRetry] = useState(0);
 
+  // Keep the selected theme only for the Home page.
+  const darkMode = useSyncExternalStore(
+    subscribeToTheme,
+    getThemeSnapshot,
+    getServerThemeSnapshot
+  );
+
+  const toggleTheme = () => {
+    try {
+      const nextTheme = !darkMode;
+      window.localStorage.setItem(
+        "pixelmart-home-theme",
+        nextTheme ? "dark" : "light"
+      );
+      window.dispatchEvent(new Event("pixelmart-theme-change"));
+    } catch {
+      // The page remains usable if browser storage is unavailable.
+    }
+  };
+
   // Load approved marketplace products
   useEffect(() => {
     const controller = new AbortController();
 
     const loadProducts = async () => {
       try {
-        setLoading(true);
-        setError("");
-
         const response = await fetch(
           `${API_URL}/api/products?page=1&limit=50&sort=featured`,
           {
@@ -268,100 +313,135 @@ export default function Home() {
   // Trending products ranked by actual sales
   const trendingProducts = useMemo(() => {
     return [...products]
-      .sort(
-        (a, b) => (b.totalSales || 0) - (a.totalSales || 0)
-      )
+      .sort((a, b) => (b.totalSales || 0) - (a.totalSales || 0))
       .slice(0, 4);
   }, [products]);
 
   const totalProducts = products.length;
 
   return (
-    <main className="min-h-screen overflow-hidden bg-[#F8F6F1] text-[#292821]">
+    <main
+      className={`min-h-screen overflow-hidden bg-[#F8F6F1] text-[#292821] ${
+        darkMode ? "home-dark" : ""
+      }`}
+      data-theme={darkMode ? "dark" : "light"}
+    >
       {/* Announcement */}
       <div className="bg-[#292821] px-4 py-2.5 text-center text-[9px] font-medium tracking-[0.22em] text-[#E9DDC8] sm:text-[10px]">
         DISCOVER SOMETHING EXTRAORDINARY — MADE FOR CREATORS
       </div>
 
-      {/* Navbar */}
-      <header className="sticky top-0 z-50 border-b border-[#E8E2D7] bg-[#F8F6F1]/95 backdrop-blur-xl">
-        <nav className="mx-auto flex max-w-[1440px] items-center justify-between px-6 py-4 lg:px-12">
+      {/* Premium Navbar */}
+      <header className="sticky top-0 z-50 border-b border-[#E8E2D7] bg-[#F8F6F1]/95 shadow-[0_8px_30px_rgba(41,40,33,0.04)] backdrop-blur-xl">
+        <nav className="mx-auto flex max-w-[1440px] items-center justify-between gap-5 px-5 py-3.5 sm:px-6 lg:px-12">
           <Link
             href="/"
-            className="group flex items-center gap-3"
+            className="group flex shrink-0 items-center gap-3"
             onClick={() => setMenuOpen(false)}
           >
-            <span className="flex h-10 w-10 items-center justify-center bg-[#292821] font-serif text-xl text-white transition group-hover:bg-[#A58B65]">
+            <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#292821] font-serif text-xl text-white shadow-md transition duration-300 group-hover:-rotate-3 group-hover:bg-[#A58B65]">
               P.
             </span>
 
             <span className="text-[23px] font-semibold tracking-[-0.07em]">
               pixelmart<span className="text-[#A58B65]">.</span>
+              <span className="mt-0.5 block text-[8px] font-medium tracking-[0.28em] text-[#898478]">
+                DIGITAL MARKETPLACE
+              </span>
             </span>
           </Link>
 
-          <div className="hidden items-center gap-9 text-[12px] font-medium text-[#77746B] lg:flex">
-            <Link href="/" className="text-[#292821]">
+          <div className="hidden items-center gap-1 rounded-full border border-[#E8E2D7] bg-white/70 p-1.5 text-[11px] font-medium text-[#77746B] lg:flex">
+            <Link
+              href="/"
+              className="rounded-full bg-[#292821] px-5 py-2.5 text-white shadow-sm"
+            >
               Home
             </Link>
 
             <Link
               href="/explore"
-              className="transition hover:text-[#A58B65]"
+              className="rounded-full px-4 py-2.5 transition hover:bg-[#F1EDE4] hover:text-[#A58B65]"
             >
-              Explore Products
+              Explore
             </Link>
 
             <Link
               href="/become-seller"
-              className="transition hover:text-[#A58B65]"
+              className="rounded-full px-4 py-2.5 transition hover:bg-[#F1EDE4] hover:text-[#A58B65]"
             >
               Become a Seller
             </Link>
 
             <Link
               href="/about"
-              className="transition hover:text-[#A58B65]"
+              className="rounded-full px-4 py-2.5 transition hover:bg-[#F1EDE4] hover:text-[#A58B65]"
             >
               Our Story
             </Link>
+
+            <Link
+              href="/support"
+              className="rounded-full px-4 py-2.5 transition hover:bg-[#F1EDE4] hover:text-[#A58B65]"
+            >
+              Support
+            </Link>
           </div>
 
-          <Link
-            href="/support"
-            className="transition hover:text-[#A58B65]"
-          >
-            Support
-          </Link>
-
-          <div className="hidden items-center gap-6 lg:flex">
+          <div className="hidden items-center gap-3 lg:flex">
             <NotificationBell />
+
+            <button
+              type="button"
+              onClick={toggleTheme}
+              className="flex h-10 w-10 items-center justify-center rounded-full border border-[#E8E2D7] bg-white text-[#77746B] transition hover:border-[#A58B65] hover:bg-[#F1EDE4] hover:text-[#A58B65]"
+              aria-label={
+                darkMode ? "Switch to light mode" : "Switch to dark mode"
+              }
+              title={
+                darkMode ? "Switch to light mode" : "Switch to dark mode"
+              }
+            >
+              {darkMode ? <Sun size={17} /> : <Moon size={17} />}
+            </button>
 
             <Link
               href="/login"
-              className="text-[12px] font-medium transition hover:text-[#A58B65]"
+              className="px-2 py-2 text-[11px] font-semibold text-[#292821] transition hover:text-[#A58B65]"
             >
               Log in
             </Link>
 
             <Link
               href="/register"
-              className="bg-[#665e2b] px-6 py-3.5 text-[11px] font-medium text-white transition duration-300 hover:bg-[#A58B65]"
+              className="inline-flex items-center rounded-full bg-[#665e2b] px-5 py-3 text-[10px] font-semibold tracking-wide text-white shadow-md transition duration-300 hover:-translate-y-0.5 hover:bg-[#A58B65] hover:shadow-lg"
             >
-              Get Started
-              <ArrowUpRight className="ml-2 inline" size={14} />
+              Get Started <ArrowUpRight className="ml-2" size={14} />
             </Link>
           </div>
 
-          <button
-            type="button"
-            onClick={() => setMenuOpen((previous) => !previous)}
-            className="flex h-10 w-10 items-center justify-center border border-[#E8E2D7] lg:hidden"
-            aria-label={menuOpen ? "Close menu" : "Open menu"}
-            aria-expanded={menuOpen}
-          >
-            {menuOpen ? <X size={20} /> : <Menu size={20} />}
-          </button>
+          <div className="flex items-center gap-2 lg:hidden">
+            <button
+              type="button"
+              onClick={toggleTheme}
+              className="flex h-10 w-10 items-center justify-center rounded-full border border-[#E8E2D7] bg-white text-[#77746B] transition hover:border-[#A58B65] hover:text-[#A58B65]"
+              aria-label={
+                darkMode ? "Switch to light mode" : "Switch to dark mode"
+              }
+            >
+              {darkMode ? <Sun size={17} /> : <Moon size={17} />}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setMenuOpen((previous) => !previous)}
+              className="flex h-10 w-10 items-center justify-center rounded-full border border-[#E8E2D7] bg-white transition hover:border-[#A58B65] hover:text-[#A58B65]"
+              aria-label={menuOpen ? "Close menu" : "Open menu"}
+              aria-expanded={menuOpen}
+            >
+              {menuOpen ? <X size={19} /> : <Menu size={19} />}
+            </button>
+          </div>
         </nav>
 
         <AnimatePresence>
@@ -386,11 +466,15 @@ export default function Home() {
                     key={href}
                     href={href}
                     onClick={() => setMenuOpen(false)}
-                    className="border-b border-[#E8E2D7] py-4 transition hover:text-[#A58B65]"
+                    className="border-b border-[#E8E2D7] py-4 font-medium transition hover:text-[#A58B65]"
                   >
                     {label}
                   </Link>
                 ))}
+
+                <div className="pt-3">
+                  <NotificationBell />
+                </div>
               </div>
             </motion.div>
           )}
@@ -407,6 +491,7 @@ export default function Home() {
           >
             <div className="mb-8 inline-flex items-center gap-3 border border-[#DED5C5] px-4 py-2.5">
               <Sparkles size={14} className="text-[#A58B65]" />
+
               <span className="text-[9px] font-semibold tracking-[0.2em] text-[#77746B]">
                 THE CREATIVE MARKETPLACE
               </span>
@@ -430,10 +515,7 @@ export default function Home() {
               method="GET"
               className="mt-9 flex max-w-xl items-center border border-[#DED6C9] bg-white p-1.5 shadow-[0_12px_35px_rgba(41,40,33,0.04)]"
             >
-              <Search
-                className="ml-3 shrink-0 text-[#A58B65]"
-                size={19}
-              />
+              <Search className="ml-3 shrink-0 text-[#A58B65]" size={19} />
 
               <input
                 type="search"
@@ -654,10 +736,11 @@ export default function Home() {
 
                     <div className="mt-auto">
                       <p className="mb-3 text-[9px] tracking-wide text-[#A58B65]">
-                        {category.count} IN LOADED RESULTS
+                        {category.count}{" "}
+                        {category.count === 1 ? "PRODUCT" : "PRODUCTS"}
                       </p>
 
-                      <h3 className="font-serif text-[22px] leading-tight">
+                      <h3 className="font-serif text-2xl">
                         {category.name}
                       </h3>
 
@@ -749,7 +832,11 @@ export default function Home() {
 
             <button
               type="button"
-              onClick={() => setRetry((previous) => previous + 1)}
+              onClick={() => {
+                setError("");
+                setLoading(true);
+                setRetry((previous) => previous + 1);
+              }}
               className="mt-6 inline-flex items-center gap-2 bg-[#292821] px-6 py-3 text-xs font-semibold text-white transition hover:bg-[#A58B65]"
             >
               <RefreshCw size={14} />
@@ -1195,7 +1282,7 @@ export default function Home() {
         <div className="mx-auto grid max-w-[1440px] gap-12 sm:grid-cols-2 lg:grid-cols-[1.5fr_0.8fr_0.8fr]">
           <div>
             <Link href="/" className="inline-flex items-center gap-3">
-              <span className="flex h-10 w-10 items-center justify-center bg-[#292821] font-serif text-xl text-white">
+              <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#292821] font-serif text-xl text-white">
                 P.
               </span>
 
@@ -1208,6 +1295,34 @@ export default function Home() {
               A curated destination for digital products, creative resources
               and independent creators. Discover ideas worth bringing to life.
             </p>
+
+            <div className="mt-7">
+              <p className="text-[9px] font-semibold tracking-[0.22em] text-[#A58B65]">
+                FOLLOW PIXELMART
+              </p>
+
+              <div className="mt-4 flex items-center gap-3">
+                <a
+  href="https://github.com/halima-chowdhury-mahima"
+  target="_blank"
+  rel="noopener noreferrer"
+  aria-label="GitHub"
+  title="GitHub"
+  className="flex h-10 w-10 items-center justify-center rounded-full border border-[#DCD4C7] bg-[#F8F6F1] text-[#292821] transition hover:-translate-y-1 hover:border-[#A58B65] hover:bg-[#292821] hover:text-white"
+>
+  <svg
+    xmlns="http://www.w3.org/2000/svg"
+    width="19"
+    height="19"
+    viewBox="0 0 24 24"
+    fill="currentColor"
+    aria-hidden="true"
+  >
+    <path d="M12 .9a11.1 11.1 0 0 0-3.51 21.63c.56.1.76-.24.76-.54v-2.08c-3.1.67-3.76-1.32-3.76-1.32-.5-1.28-1.23-1.62-1.23-1.62-1.01-.69.08-.68.08-.68 1.12.08 1.71 1.15 1.71 1.15.99 1.7 2.6 1.21 3.23.93.1-.72.39-1.21.7-1.49-2.47-.28-5.06-1.24-5.06-5.5 0-1.21.43-2.2 1.14-2.97-.12-.28-.5-1.41.11-2.94 0 0 .93-.3 3.05 1.13a10.6 10.6 0 0 1 5.55 0c2.12-1.43 3.05-1.13 3.05-1.13.61 1.53.23 2.66.11 2.94.71.77 1.14 1.76 1.14 2.97 0 4.27-2.59 5.21-5.07 5.49.4.35.75 1.02.75 2.06v3.06c0 .3.2.65.77.54A11.1 11.1 0 0 0 12 .9Z" />
+  </svg>
+</a>
+              </div>
+            </div>
           </div>
 
           <div>
@@ -1216,19 +1331,25 @@ export default function Home() {
             </h3>
 
             <div className="mt-6 flex flex-col gap-4 text-[11px] text-[#77746B]">
-              <Link href="/" className="hover:text-[#A58B65]">
+              <Link href="/" className="transition hover:text-[#A58B65]">
                 Home
               </Link>
 
-              <Link href="/explore" className="hover:text-[#A58B65]">
+              <Link
+                href="/explore"
+                className="transition hover:text-[#A58B65]"
+              >
                 Explore Products
               </Link>
 
-              <Link href="/about" className="hover:text-[#A58B65]">
+              <Link href="/about" className="transition hover:text-[#A58B65]">
                 About Us
               </Link>
 
-              <Link href="/become-seller" className="hover:text-[#A58B65]">
+              <Link
+                href="/become-seller"
+                className="transition hover:text-[#A58B65]"
+              >
                 Become a Seller
               </Link>
             </div>
@@ -1239,24 +1360,36 @@ export default function Home() {
               INFORMATION
             </h3>
 
-            <div className="mt-6 flex flex-col gap-4 text-[11px] text-[#77746B]">
-              <Link href="/contact" className="hover:text-[#A58B65]">
+            <div className="mt-6 flex flex-col gap-4 text-[11px] text-[#6e6b62]">
+              <Link
+                href="/contact"
+                className="transition hover:text-[#A58B65]"
+              >
                 Contact
               </Link>
 
-              <Link href="/support" className="hover:text-[#A58B65]">
+              <Link
+                href="/support"
+                className="transition hover:text-[#A58B65]"
+              >
                 Support Center
               </Link>
 
-              <Link href="/privacy" className="hover:text-[#A58B65]">
+              <Link
+                href="/privacy"
+                className="transition hover:text-[#A58B65]"
+              >
                 Privacy Policy
               </Link>
 
-              <Link href="/terms" className="hover:text-[#A58B65]">
+              <Link
+                href="/terms"
+                className="transition hover:text-[#A58B65]"
+              >
                 Terms & Conditions
               </Link>
 
-              <Link href="/login" className="hover:text-[#A58B65]">
+              <Link href="/login" className="transition hover:text-[#A58B65]">
                 My Account
               </Link>
             </div>
@@ -1265,10 +1398,80 @@ export default function Home() {
 
         <div className="mx-auto mt-14 flex max-w-[1440px] flex-col justify-between gap-4 border-t border-[#DCD4C7] pt-6 text-[10px] text-[#898478] sm:flex-row">
           <p>© {CURRENT_YEAR} PixelMart. All rights reserved.</p>
-
           <p>Thoughtfully made for creators.</p>
         </div>
       </footer>
+
+      {/* Home page Dark Mode Styles */}
+      <style jsx global>{`
+        .home-dark {
+          background: #171713 !important;
+          color: #eee9df !important;
+          color-scheme: dark;
+        }
+
+        .home-dark [class*="bg-[#F8F6F1]"],
+        .home-dark [class*="bg-white"],
+        .home-dark [class*="bg-[#F1EDE4]"] {
+          background-color: #22221d !important;
+        }
+
+        .home-dark [class*="bg-[#EAE2D4]"] {
+          background-color: #302d25 !important;
+        }
+
+        .home-dark [class*="text-[#292821]"],
+        .home-dark [class*="text-[#292821]"] a {
+          color: #eee9df !important;
+        }
+
+        .home-dark [class*="text-[#77746B]"],
+        .home-dark [class*="text-[#898478]"] {
+          color: #b8b1a4 !important;
+        }
+
+        .home-dark [class*="border-[#E8E2D7]"],
+        .home-dark [class*="border-[#E5DED2]"],
+        .home-dark [class*="border-[#E7E0D4]"],
+        .home-dark [class*="border-[#E0D9CD]"],
+        .home-dark [class*="border-[#DED5C5]"],
+        .home-dark [class*="border-[#DED6C9]"],
+        .home-dark [class*="border-[#DCD4C7]"] {
+          border-color: #403d33 !important;
+        }
+
+        .home-dark input,
+        .home-dark textarea {
+          color: #eee9df !important;
+        }
+
+        .home-dark input::placeholder {
+          color: #999183 !important;
+        }
+
+        .home-dark header {
+          background-color: rgba(29, 29, 24, 0.94) !important;
+          border-color: #403d33 !important;
+        }
+
+        .home-dark header a:not([class*="text-white"]) {
+          color: #e9e2d5;
+        }
+
+        .home-dark footer {
+          background-color: #202019 !important;
+          border-color: #403d33 !important;
+        }
+
+        .home-dark section[class*="bg-[#F1EDE4]"],
+        .home-dark div[class*="bg-[#F1EDE4]"] {
+          background-color: #202019 !important;
+        }
+
+        .home-dark [class*="shadow-"] {
+          --tw-shadow-color: rgba(0, 0, 0, 0.25);
+        }
+      `}</style>
     </main>
   );
 }
